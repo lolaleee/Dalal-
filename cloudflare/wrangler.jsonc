@@ -1,0 +1,25 @@
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "dalal-steel-in-out",
+  "main": "./worker.js",
+  "compatibility_date": "2026-12-18",
+  "assets": {
+    "directory": "../",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "dalal-steel-in-out",
+      "database_id": "3dae25f6-9f59-41c1-8eae-773ad3266595",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "r2_buckets": [
+    {
+      "binding": "PHOTOS",
+      "bucket_name": "dalal"
+    }
+  ]
+}

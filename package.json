@@ -1,0 +1,13 @@
+{
+  "name": "dalal-steel-in-out",
+  "private": true,
+  "scripts": {
+    "dev": "wrangler dev --config cloudflare/wrangler.jsonc",
+    "deploy": "wrangler deploy --config cloudflare/wrangler.jsonc",
+    "db:local": "wrangler d1 migrations apply dalal-steel-in-out --local --config cloudflare/wrangler.jsonc",
+    "db:remote": "wrangler d1 migrations apply dalal-steel-in-out --remote --config cloudflare/wrangler.jsonc"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  }
+}

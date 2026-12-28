@@ -1,0 +1,122 @@
+# Dalal Steel In & Out
+
+A gate movement register for company items leaving the site and samples returning. Security logs movements and returns, managers view records, and administrators can edit and delete.
+
+## How sign-in works
+
+Staff sign in with an **employee ID and password**. The app does not use email addresses for authentication. The Worker verifies a salted PBKDF2-SHA-256 password hash in D1 and issues an eight-hour, HttpOnly session cookie. Five incorrect attempts lock that employee account for 15 minutes; repeated requests from one IP are also temporarily throttled. Role checks happen in the Worker, not just in the frontend.
+
+An administrator creates staff accounts, assigns security/manager/admin roles, resets passwords, and deactivates access from **Manage accounts**. Passwords must be at least 12 characters and are never shown again after account creation/reset. Each staff member should use their own employee ID; do not share accounts.
+
+The first administrator is created through a one-time bootstrap setup key. Set the Worker secret before deployment, create the initial admin through the setup form, then delete the secret. Keep at least two active admin accounts so an administrator can reset the other's password if needed.
+
+## Cloudflare resources
+
+- **Worker:** serves the website and its `/api/*` backend.
+- **D1:** movement records, employee accounts, password hashes, and session records.
+- **R2:** private item, gate-pass, and return photos. Photos are served through authenticated Worker endpoints; do not make the bucket public.
+
+**D1 and R2 are not linked directly.** The Worker is bound to both: `DB` points to the D1 database and `PHOTOS` points to the `dalal` R2 bucket. When a photo is uploaded, the Worker stores its bytes in R2 and saves only its object key in D1. When a record is viewed, the Worker reads the key from D1 and fetches the photo from R2.
+
+Each new movement records who took the item out, who signed and authorized the gate pass, and the security officer who entered it. A project name can be added when the movement is for a project; it is optional and searchable in the dashboard. The security officer's name is editable; the authenticated account is also retained separately for the audit trail. Each return is saved on the **same movement record** as the original item-out entry. Its return date, receiver, and R2 photo key stay with the original gate-pass and item-photo keys. The record detail presents the exit and return as one timeline, with a download link for each attached image.
+
+## One-time setup
+
+You will need a Cloudflare account. **You do not have to buy a domain.** A deployed Worker can use its `workers.dev` address. A custom company domain such as `gate.example.com` is optional. If you choose one, it must be in an active Cloudflare DNS zone; see Cloudflare's [domain setup guide](https://developers.cloudflare.com/fundamentals/manage-domains/add-site/).
+
+### 1. Install Wrangler and connect this project
+
+Open a terminal in this project folder and run:
+
+```sh
+npm install
+npx wrangler login
+```
+
+Approve Wrangler's sign-in in your browser. This connects deployment commands to your Cloudflare account; it is separate from the sign-in that app users will use.
+
+### 2. Create D1 and connect your R2 bucket
+
+```sh
+npx wrangler d1 create dalal-steel-in-out
+npx wrangler r2 bucket list
+```
+
+The R2 command lists buckets in the Cloudflare account Wrangler is connected to. Since you already created the `dalal` bucket, **do not create another one**. The project config now points `bucket_name` to `dalal`. Keep the binding named `PHOTOS`; the Worker uses that binding to access R2. You do not need to make the bucket public or put R2 credentials in the frontend.
+
+Copy the D1 `database_id` (a UUID) from the first command into `cloudflare/wrangler.jsonc`, replacing `REPLACE_WITH_D1_DATABASE_ID`. That config file connects both resources to the Worker:
+
+```jsonc
+"d1_databases": [{ "binding": "DB", "database_id": "YOUR-D1-UUID" }],
+"r2_buckets": [{ "binding": "PHOTOS", "bucket_name": "dalal" }]
+```
+
+Keep the binding names `DB` and `PHOTOS`; they must match the names used by the Worker code. Deploying with Wrangler applies these bindings to the Worker. There is no separate “connect D1 to R2” action in the Cloudflare dashboard.
+
+Apply all database migrations to the **remote** database:
+
+```sh
+npm run db:remote
+```
+
+### 3. Choose the app address (custom domain optional)
+
+You can use the `workers.dev` address from the deploy output—no custom domain setup is required. If you want a company-branded address instead, open **Workers & Pages**, select `dalal-steel-in-out`, then go to **Settings → Domains & Routes → Add → Custom Domain**. Add a hostname such as `gate.example.com`. Cloudflare creates the DNS record and certificate. See [Worker custom domains](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/).
+
+### 4. Configure the first administrator and deploy
+
+Generate a one-time key and save it somewhere secure:
+
+```sh
+node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
+npx wrangler secret put BOOTSTRAP_TOKEN --config cloudflare/wrangler.jsonc
+```
+
+Paste the generated key when Wrangler prompts for the secret. Then deploy:
+
+```sh
+npm run deploy
+```
+
+Open the deployed Worker URL. The first-visit setup form asks for the one-time key, the initial admin's employee ID and name, and a password of at least 12 characters. After the first admin is created, remove the bootstrap secret:
+
+```sh
+npx wrangler secret delete BOOTSTRAP_TOKEN --config cloudflare/wrangler.jsonc
+```
+
+Do not enable **Protect this Worker behind Access** for this app; that would add Cloudflare's separate sign-in in front of the employee ID form. If Access protection was enabled earlier, disable it for this Worker.
+
+### 5. Add staff and test
+
+Sign in as the initial admin, open **Manage accounts**, and create an individual account for each employee. Assign the appropriate role and give the employee their initial password through a secure channel. The admin can reset it later; there is no email-based recovery.
+
+Test the production hostname with one account for each role:
+
+- Security can create a sample with both required photos and record its return, but cannot edit or delete the movement.
+- Manager can view, search, and filter records, but cannot make changes.
+- Admin can edit and delete records.
+- An incorrect password is rejected and repeated failures lock the account temporarily.
+- A deactivated account cannot sign in.
+- A manager cannot create, return, edit, or delete movements.
+
+Do not use real company records until all role checks, photo uploads, and return flows pass. Keep the R2 bucket private.
+
+## Local development
+
+Run `npm run dev` for local Worker/frontend changes. Apply migrations locally with `npm run db:local`. Set a local-only `BOOTSTRAP_TOKEN` in an untracked `.dev.vars` file to create the first local administrator; never commit that file or use the production bootstrap key locally.
+
+## Roles
+
+- **Security:** create entries and record sample returns.
+- **Manager:** view and search entries.
+- **Admin:** all security actions, plus edit and delete.
+
+Role checks live in the Worker. Hiding buttons in the frontend only improves the user experience; it is not the security boundary.
+
+## Good next improvements
+
+1. **Add an audit trail.** Record the employee ID and timestamp for each return, edit, and deletion, not just the item details. Consider making the event history append-only.
+2. **Automate tests and staging.** Test the role matrix, password/session flows, date rules, and photo upload/return flows before each production deploy.
+3. **Plan recovery and cleanup.** Set up D1 backups and a process for orphaned R2 photos left behind if an upload succeeds but a record save fails.
+4. **Add operational features.** Overdue alerts, CSV export, filters by date or site, and a gate-pass/reference number can make the register more useful.
+5. **Paginate as the register grows.** The current dashboard fetches the complete entry list and filters it in the browser; this is fine for a small register but should become server-side search and pagination over time.

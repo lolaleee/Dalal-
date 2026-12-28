@@ -1,0 +1,9 @@
+node_modules/
+clean/
+cloudflare/
+.wrangler/
+.dev.vars*
+.env*
+package.json
+package-lock.json
+*.md

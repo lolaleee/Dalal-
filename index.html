@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Dalal Steel | In &amp; Out</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#172124">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<section id="vLogin" class="login hide">
+  <div class="login-brand">
+    <div class="brand-lockup"><span class="brand-mark">D</span><span>DALAL STEEL<small>IN &amp; OUT CONTROL</small></span></div>
+    <div class="login-story">
+      <span class="eyebrow">GATE OPERATIONS</span>
+      <h1>Every item out.<br><em>Every detail on record.</em></h1>
+      <p>A clear, reliable record of company materials leaving the gate and coming back.</p>
+    </div>
+    <div class="login-foot"><span class="live-dot"></span> Employee account access</div>
+  </div>
+  <div class="login-main">
+    <div class="login-card">
+      <span class="eyebrow">DALAL STEEL WORKSPACE</span>
+      <h2>Sign in to continue</h2>
+      <p id="loginNote" class="note">Sign in with your employee ID and password.</p>
+      <div class="err" id="lErr"></div>
+      <form id="loginForm">
+        <label>Employee ID <input id="loginEmployeeId" autocomplete="username" required></label>
+        <label>Password <input id="loginPassword" type="password" autocomplete="current-password" required></label>
+        <button class="primary login-button" id="loginSubmit" type="submit">Sign in <span aria-hidden="true">→</span></button>
+      </form>
+      <div id="bootstrapBox" class="hide">
+        <p class="note">Create the first administrator account. Enter the one-time setup key provided by the system administrator.</p>
+        <form id="bootstrapForm">
+          <label>One-time setup key <input id="bootstrapToken" type="password" autocomplete="off" required></label>
+          <label>Employee ID <input id="bootstrapEmployeeId" autocomplete="username" required></label>
+          <label>Full name <input id="bootstrapName" autocomplete="name" required></label>
+          <label>Password <input id="bootstrapPassword" type="password" autocomplete="new-password" minlength="12" required></label>
+          <button class="primary login-button" id="bootstrapSubmit" type="submit">Create administrator <span aria-hidden="true">→</span></button>
+        </form>
+      </div>
+      <p class="login-help" id="loginHelp">Ask an administrator to create your account or reset your password.</p>
+    </div>
+    <div class="login-copyright">DALAL STEEL <span>•</span> GATE MOVEMENT REGISTER</div>
+  </div>
+</section>
+
+<div id="app" class="app-shell hide">
+  <aside class="sidebar">
+    <a class="brand-lockup" href="#" aria-label="Dalal Steel In & Out home">
+      <span class="brand-mark">D</span><span>DALAL STEEL<small>IN &amp; OUT CONTROL</small></span>
+    </a>
+    <div class="side-label">WORKSPACE</div>
+    <nav class="side-nav" aria-label="Main navigation">
+      <button id="tDash" class="nav-item on"><span class="nav-icon">▦</span>Overview</button>
+      <button id="tNew" class="nav-item"><span class="nav-icon">＋</span>Log item out</button>
+      <button id="tUsers" class="nav-item hide"><span class="nav-icon">♙</span>Manage accounts</button>
+    </nav>
+    <div class="sidebar-bottom">
+      <div class="access-card"><span class="live-dot"></span><div><b>Protected workspace</b><small>Employee ID sign-in</small></div></div>
+      <div class="sidebar-caption">DALAL STEEL <span>•</span> OPERATIONS</div>
+    </div>
+  </aside>
+
+  <main class="workspace">
+    <header class="topbar">
+      <div class="topbar-context"><span class="eyebrow">GATE MOVEMENT REGISTER</span><h1>In &amp; Out dashboard</h1></div>
+      <div class="user-menu"><div class="avatar" id="userAvatar">D</div><div class="user-details"><b id="whoName"></b><small id="whoRole">Authenticated account</small></div><button id="bOut" class="signout">Sign out</button></div>
+    </header>
+
+    <section id="vDash" class="page-section">
+      <div class="welcome-row">
+        <div><span class="eyebrow">OVERVIEW</span><h2>Gate activity</h2><p>Track every item leaving the site and every sample due back.</p></div>
+        <div class="today-tag"><span class="today-dot"></span> Live register</div>
+      </div>
+      <div class="stats">
+        <article class="stat"><div class="stat-top"><span>Total records</span><span class="stat-icon">▤</span></div><b id="sAll">0</b><small>All logged movements</small></article>
+        <article class="stat"><div class="stat-top"><span>Samples out</span><span class="stat-icon amber">↗</span></div><b id="sOut">0</b><small>Awaiting return</small></article>
+        <article class="stat stat-late"><div class="stat-top"><span>Overdue</span><span class="stat-icon red">!</span></div><b id="sLate">0</b><small>Past expected return date</small></article>
+        <article class="stat"><div class="stat-top"><span>Returned</span><span class="stat-icon green">✓</span></div><b id="sBack">0</b><small>Return recorded</small></article>
+      </div>
+      <div class="records-heading"><div><span class="eyebrow">REGISTER</span><h2>Recent movements</h2></div><span class="records-live"><span class="live-dot"></span> Synced from register</span></div>
+      <div class="bar">
+        <label class="search-wrap"><span aria-hidden="true">⌕</span><input type="search" id="q" placeholder="Search item, person or approver" aria-label="Search records"></label>
+        <div class="filter-group" role="group" aria-label="Filter records">
+          <button class="chip on" data-f="all">All records</button>
+          <button class="chip" data-f="out">Still out</button>
+          <button class="chip" data-f="late">Overdue</button>
+          <button class="chip" data-f="back">Returned</button>
+          <button class="chip" data-f="site">No return</button>
+        </div>
+      </div>
+      <div class="grid" id="grid"><div class="empty">Loading register…</div></div>
+    </section>
+
+    <section id="vNew" class="page-section hide">
+      <div class="welcome-row form-heading">
+        <div><span class="eyebrow">NEW MOVEMENT</span><h2>Log an item out</h2><p>Record the gate pass, item, and people responsible.</p></div>
+      </div>
+      <div class="entry-layout">
+        <div class="panel form">
+          <div class="form-section-title"><span class="step-number">01</span><div><b>Movement details</b><small>Tell us what is leaving the gate</small></div></div>
+          <label>Movement type
+            <select id="kind"><option value="sample">Sample — return expected</option><option value="site">Site material — no return expected</option></select>
+          </label>
+          <label>Item description <input id="item" placeholder="e.g. 2 pcs steel plate 10mm"></label>
+          <div class="two">
+            <label>Taken out by <input id="takenBy" placeholder="Full name"></label>
+            <label>Gate pass signed / authorized by <input id="approvedBy" placeholder="Full name"></label>
+          </div>
+          <label>Security officer recording this <input id="recordedBy" placeholder="Full name"></label>
+          <label>Project name <span class="optional">(optional)</span><input id="projectName" maxlength="200" placeholder="e.g. North Yard Expansion"></label>
+          <div class="two">
+            <label>Date taken out <input type="date" id="dateOut"></label>
+            <label id="lExp">Expected return date <input type="date" id="expRet"></label>
+          </div>
+          <label>Notes <span class="optional">(optional)</span><textarea id="notes" rows="3" placeholder="Add any useful details…"></textarea></label>
+          <div class="form-section-title photo-title"><span class="step-number">02</span><div><b>Attach photos</b><small>Both photos are required to save this record</small></div></div>
+          <div class="two photo-fields">
+            <div><div class="photo-label">Gate pass photo</div><div class="photo" id="pGate"><span class="photo-plus">＋</span><span class="photo-hint">Take or choose a photo</span><input type="file" accept="image/*" capture="environment" aria-label="Choose gate pass photo"></div></div>
+            <div><div class="photo-label">Item photo</div><div class="photo" id="pItem"><span class="photo-plus">＋</span><span class="photo-hint">Take or choose a photo</span><input type="file" accept="image/*" capture="environment" aria-label="Choose item photo"></div></div>
+          </div>
+          <div class="err" id="err"></div>
+          <div class="form-actions"><button class="primary" id="save">Save movement <span aria-hidden="true">→</span></button><span class="save-hint">Photos are stored securely with the record.</span></div>
+        </div>
+        <aside class="form-aside"><div class="aside-mark">DS</div><h3>Keep the gate record complete.</h3><p>Make sure the item, approval, and gate pass details are clear before saving.</p><div class="aside-rule"></div><small>Required fields are marked in the form. Sample return dates can be updated later if plans change.</small></aside>
+      </div>
+    </section>
+    <section id="vUsers" class="page-section hide">
+      <div class="welcome-row">
+        <div><span class="eyebrow">ADMINISTRATION</span><h2>Manage employee accounts</h2><p>Create accounts, assign roles, reset passwords, or deactivate access.</p></div>
+      </div>
+      <div class="panel form user-create-form">
+        <div class="form-section-title"><span class="step-number">＋</span><div><b>Create an employee account</b><small>Give each person an individual ID and password</small></div></div>
+        <div class="two">
+          <label>Employee ID <input id="newEmployeeId" autocomplete="off" maxlength="32" placeholder="e.g. EMP-1042"></label>
+          <label>Full name <input id="newUserName" autocomplete="off" maxlength="200" placeholder="Employee name"></label>
+        </div>
+        <div class="two">
+          <label>Role <select id="newUserRole"><option value="security">Security</option><option value="manager">Manager</option><option value="admin">Admin</option></select></label>
+          <label>Initial password <input id="newUserPassword" type="password" autocomplete="new-password" minlength="12" placeholder="At least 12 characters"></label>
+        </div>
+        <div class="err" id="usersErr"></div>
+        <div><button class="primary" id="createUser" type="button">Create account <span aria-hidden="true">→</span></button></div>
+      </div>
+      <div class="records-heading user-list-heading"><div><span class="eyebrow">STAFF</span><h2>Employee accounts</h2></div></div>
+      <div class="user-list" id="usersGrid"><div class="empty">Loading accounts…</div></div>
+    </section>
+    <footer class="workspace-footer"><span>DALAL STEEL <span>•</span> IN &amp; OUT CONTROL</span><span>Company records are access-controlled.</span></footer>
+  </main>
+</div>
+
+<div id="modal"><div class="sheet" id="sheet"></div></div>
+
+<script src="config.js"></script>
+<script src="js/api.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
