@@ -2,6 +2,7 @@ node_modules/
 clean/
 cloudflare/
 .wrangler/
+.git/
 .dev.vars*
 .env*
 package.json

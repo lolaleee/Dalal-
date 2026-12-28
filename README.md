@@ -4,7 +4,7 @@ A gate movement register for company items leaving the site and samples returnin
 
 ## How sign-in works
 
-Staff sign in with an **employee ID and password**. The app does not use email addresses for authentication. The Worker verifies a salted PBKDF2-SHA-256 password hash in D1 and issues an eight-hour, HttpOnly session cookie. Five incorrect attempts lock that employee account for 15 minutes; repeated requests from one IP are also temporarily throttled. Role checks happen in the Worker, not just in the frontend.
+Staff sign in with an **employee ID and password**. The app does not use email addresses for authentication. The Worker verifies a salted PBKDF2-SHA-256 password hash (100,000 iterations) in D1 and issues an eight-hour, HttpOnly session cookie. Five incorrect attempts lock that employee account for 15 minutes; repeated requests from one IP are also temporarily throttled. Role checks happen in the Worker, not just in the frontend.
 
 An administrator creates staff accounts, assigns security/manager/admin roles, resets passwords, and deactivates access from **Manage accounts**. Passwords must be at least 12 characters and are never shown again after account creation/reset. Each staff member should use their own employee ID; do not share accounts.
 
