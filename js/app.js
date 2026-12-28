@@ -1,6 +1,6 @@
 (function () {
   var LATE_DAYS = (window.APP_CONFIG && window.APP_CONFIG.lateDays) || 7;
-  var rows = [], filter = 'all', user = null, unsub = null, savingMovement = false, toastTimer = null, replacingEntry = null, replacementDocumentId = null;
+  var rows = [], filter = 'all', user = null, unsub = null, savingMovement = false, checkingAuth = false, toastTimer = null, replacingEntry = null, replacementDocumentId = null;
   var photos = { gate: null, item: null, ret: null };
   var $ = function (id) { return document.getElementById(id); };
 
@@ -632,15 +632,44 @@
       $('grid').innerHTML = '<div class="empty">' + esc((e && e.message) || 'Could not load the register. Check your connection and try again.') + '</div>';
     });
   }
-  function showLogin(message, setupRequired) {
+  function showLogin(message, setupRequired, canRetry) {
     $('app').classList.add('hide'); $('vLogin').classList.remove('hide');
     $('loginForm').classList.toggle('hide', !!setupRequired);
     $('bootstrapBox').classList.toggle('hide', !setupRequired);
+    $('loginRetry').classList.toggle('hide', !canRetry || !!setupRequired);
+    $('loginRetry').disabled = false;
+    $('loginRetry').innerHTML = 'Retry connection <span aria-hidden="true">↻</span>';
     $('loginNote').textContent = setupRequired
       ? 'No employee accounts exist yet. Set up the first administrator account.'
       : 'Sign in with your employee ID and password.';
     $('lErr').textContent = message || '';
   }
+
+  function checkConnection() {
+    if (checkingAuth) return;
+    checkingAuth = true;
+    $('lErr').textContent = '';
+    $('loginRetry').disabled = true;
+    $('loginRetry').textContent = 'Checking connection…';
+    API.init().then(function (auth) {
+      if (auth.setupRequired) showLogin('', true);
+      else {
+        user = API.getUser();
+        if (user) startApp(); else showLogin();
+      }
+    }).catch(function (error) {
+      showLogin(
+        (error && error.message) || 'Could not verify your company account.',
+        false,
+        error && error.code === 'NETWORK_ERROR'
+      );
+    }).then(function () {
+      checkingAuth = false;
+      $('loginRetry').disabled = false;
+      $('loginRetry').innerHTML = 'Retry connection <span aria-hidden="true">↻</span>';
+    });
+  }
+  $('loginRetry').addEventListener('click', checkConnection);
 
   $('loginForm').addEventListener('submit', function (e) {
     e.preventDefault();
@@ -797,15 +826,5 @@
   });
   initializeTheme();
   setDirection('out');
-
-  API.init().then(function (auth) {
-    if (auth.setupRequired) showLogin('', true);
-    else {
-      user = API.getUser();
-      if (user) startApp(); else showLogin();
-    }
-  }).catch(function (e) {
-    var message = (e && e.message) || 'Could not verify your company account.';
-    showLogin(message);
-  });
+  checkConnection();
 })();

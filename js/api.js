@@ -12,7 +12,9 @@
     opts.headers = opts.headers || {};
     opts.headers.Accept = 'application/json';
     return fetch(endpoint(path), opts).catch(function () {
-      throw new Error('The Cloudflare Worker is not reachable yet. Deploy the Worker and open this app on its configured domain.');
+      var error = new Error('Connection interrupted. Check your internet and try again.');
+      error.code = 'NETWORK_ERROR';
+      throw error;
     }).then(function (response) {
       if (response.status === 204) return null;
       return response.text().then(function (body) {

@@ -25,7 +25,8 @@
       <span class="eyebrow">DALAL STEEL WORKSPACE</span>
       <h2>Sign in to continue</h2>
       <p id="loginNote" class="note">Sign in with your employee ID and password.</p>
-      <div class="err" id="lErr"></div>
+      <div class="err" id="lErr" role="alert" aria-live="polite"></div>
+      <button class="login-retry hide" id="loginRetry" type="button">Retry connection <span aria-hidden="true">↻</span></button>
       <form id="loginForm">
         <label>Employee ID <input id="loginEmployeeId" autocomplete="username" required></label>
         <label>Password <input id="loginPassword" type="password" autocomplete="current-password" required></label>
