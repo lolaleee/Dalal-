@@ -77,7 +77,7 @@
         <div class="today-tag"><span class="today-dot"></span> Live register</div>
       </div>
       <div class="stats">
-        <article class="stat"><div class="stat-top"><span>Total records</span><span class="stat-icon">▤</span></div><b id="sAll">0</b><small>Active movements; voided excluded</small></article>
+        <article class="stat"><div class="stat-top"><span>Total records</span><span class="stat-icon">▤</span></div><b id="sAll">0</b><small>Currently in the register</small></article>
         <article class="stat"><div class="stat-top"><span>Items received</span><span class="stat-icon in-icon">↓</span></div><b id="sIn">0</b><small>Logged at the gate</small></article>
         <article class="stat"><div class="stat-top"><span>Samples out</span><span class="stat-icon amber">↗</span></div><b id="sOut">0</b><small>Awaiting return</small></article>
         <article class="stat stat-late"><div class="stat-top"><span>Overdue</span><span class="stat-icon red">!</span></div><b id="sLate">0</b><small>Past expected return date</small></article>
@@ -99,7 +99,6 @@
           <button class="chip" data-f="late">Overdue</button>
           <button class="chip" data-f="back">Returned</button>
           <button class="chip" data-f="site">No return</button>
-          <button class="chip" data-f="voided">Voided</button>
         </div>
       </div>
       <div class="grid" id="grid"><div class="empty">Loading register…</div></div>
@@ -114,7 +113,7 @@
           <input type="hidden" id="direction" value="out">
           <div class="form-section-title"><span class="step-number">01</span><div><b>Movement details</b><small id="movementPrompt">Tell us what is leaving the gate</small></div></div>
           <label id="kindField">Movement type
-            <select id="kind"><option value="sample">Sample — return expected</option><option value="site">Site material — no return expected</option></select>
+            <select id="kind"><option value="sample">Return expected</option><option value="site">No return expected</option></select>
           </label>
           <label>Item description <input id="item" placeholder="e.g. 2 pcs steel plate 10mm"></label>
           <div class="two" id="outPeople">
@@ -131,15 +130,6 @@
             <label id="lExp">Expected return date <input type="date" id="expRet"></label>
           </div>
           <label>Notes <span class="optional">(optional)</span><textarea id="notes" rows="3" placeholder="Add any useful details…"></textarea></label>
-          <div id="replacementBox" class="replacement-box hide">
-            <div><b>Replace an incorrect movement</b><p>The original stays in the register as voided. Existing photos and return details will be carried over unless you replace the movement photos.</p></div>
-            <label>Correct movement direction
-              <select id="replacementDirection"><option value="out">Item going out</option><option value="in">Item coming in</option></select>
-            </label>
-            <label>Reason for replacement <textarea id="replacementReason" rows="3" maxlength="1000" placeholder="Explain what was incorrect and why this replacement is needed."></textarea></label>
-            <div class="err" id="replacementErr"></div>
-            <div><button id="cancelReplacement" type="button">Cancel replacement</button></div>
-          </div>
           <div class="form-section-title photo-title"><span class="step-number">02</span><div><b>Attach photos</b><small id="photoRequirement">Both photos are required to save this record</small></div></div>
           <div class="two photo-fields">
             <div><div class="photo-label" id="documentPhotoLabel">Gate pass photo</div><div class="photo" id="pGate"><span class="photo-plus">＋</span><span class="photo-hint">Take or choose a photo</span><input type="file" accept="image/*" capture="environment" aria-label="Choose gate pass photo"></div></div>

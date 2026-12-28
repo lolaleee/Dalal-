@@ -154,8 +154,6 @@ label { display: grid; gap: 7px; color: #465355; font-size: 13px; font-weight: 6
 .p-ok { background: var(--green-pale); color: var(--green); }
 .p-na { background: var(--slate-pale); color: #596567; }
 .p-in { background: #e7f1f5; color: #286075; }
-.p-void { background: #f5e6e5; color: #8d3932; }
-.card.voided { border-color: #dfc3c0; }
 .empty { grid-column: 1/-1; padding: 48px 18px; border: 1px dashed #d8e0dd; border-radius: 8px; background: rgba(255,255,255,.65); color: var(--mute); font-size: 13px; text-align: center; }
 
 /* Entry form */
@@ -169,11 +167,6 @@ label { display: grid; gap: 7px; color: #465355; font-size: 13px; font-weight: 6
 .form-section-title b, .form-section-title small { display: block; }
 .form-section-title b { font: 700 13px Manrope, sans-serif; }
 .form-section-title small { margin-top: 2px; color: var(--mute); font-size: 10px; }
-.replacement-box { display: grid; gap: 10px; padding: 13px; border: 1px solid #e8d8ae; border-radius: 7px; background: #fffaf0; }
-.replacement-box > div:first-child b { color: var(--ink); font-size: 12px; }
-.replacement-box > div:first-child p { margin: 4px 0 0; color: var(--mute); font-size: 10px; line-height: 1.5; }
-.replacement-box label { font-size: 11px; }
-.replacement-box > div:last-child button { min-height: 35px; padding: 0 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--paper); color: var(--ink-soft); font-size: 10px; font-weight: 600; }
 .two { display: grid; grid-template-columns: 1fr 1fr; gap: 13px; }
 .optional { color: #9aa4a4; font-size: 11px; font-weight: 400; }
 .photo-title { padding-top: 3px; }
@@ -232,13 +225,6 @@ label { display: grid; gap: 7px; color: #465355; font-size: 13px; font-weight: 6
 .record-fact { display: grid; min-width: 0; gap: 3px; padding: 9px 10px; border: 1px solid #edf0ef; border-radius: 6px; background: #fff; }
 .record-fact > span { color: var(--mute); font-size: 9px; }
 .record-fact > b { overflow-wrap: anywhere; color: var(--ink); font-size: 11px; font-weight: 600; white-space: pre-wrap; }
-.void-details h3 { margin: 0; font: 700 13px Manrope, sans-serif; }
-.void-details p { margin: 4px 0 0; color: var(--mute); font-size: 10px; }
-.void-reason { padding: 10px; border-radius: 6px; background: var(--paper); }
-.void-reason b { color: var(--ink-soft); font-size: 10px; }
-.void-reason p { color: var(--ink); font-size: 11px; white-space: pre-wrap; overflow-wrap: anywhere; }
-.related-entry-button { min-height: 35px; padding: 0 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--paper); color: var(--ink-soft); font-size: 10px; font-weight: 600; text-align: left; }
-.related-entry-button:hover { border-color: #c89b3b; }
 .return-stage { border-color: #e6e2d7; background: #fffdf8; }
 .return-stage .stage-number { background: var(--amber-pale); color: var(--amber-dark); }
 .return-stage.is-returned { border-color: #d7e9df; background: #f8fcf9; }
@@ -311,8 +297,6 @@ dt { color: var(--mute); } dd { margin: 0; color: var(--ink-soft); }
 :root[data-theme="dark"] .stat > small, :root[data-theme="dark"] .meta { color: var(--mute); }
 :root[data-theme="dark"] .meta b { color: var(--ink-soft); }
 :root[data-theme="dark"] .p-in { background: #223541; color: #9ac8de; }
-:root[data-theme="dark"] .p-void { background: #3b2725; color: #ff9a8d; }
-:root[data-theme="dark"] .card.voided { border-color: #633d38; }
 :root[data-theme="dark"] .empty { border-color: var(--line); background: rgba(27,40,40,.75); }
 :root[data-theme="dark"] .thumbs, :root[data-theme="dark"] .thumbs div { background: #253231; }
 :root[data-theme="dark"] .form-aside { border-color: #4a412e; background: linear-gradient(155deg, #302b1d, var(--paper)); }
@@ -323,7 +307,6 @@ dt { color: var(--mute); } dd { margin: 0; color: var(--ink-soft); }
 :root[data-theme="dark"] .sheet { border-color: var(--line); background: var(--paper); }
 :root[data-theme="dark"] .sheet .imgs img { border-color: var(--line); background: #253231; }
 :root[data-theme="dark"] .record-stage { border-color: var(--line); background: #172222; }
-:root[data-theme="dark"] .void-reason, :root[data-theme="dark"] .replacement-box { border-color: var(--line); background: var(--paper); }
 :root[data-theme="dark"] .evidence-card, :root[data-theme="dark"] .record-fact,
 :root[data-theme="dark"] .return-form-wrap, :root[data-theme="dark"] .correction-entry { border-color: var(--line); background: var(--paper); }
 :root[data-theme="dark"] .evidence-preview { background: #253231; }

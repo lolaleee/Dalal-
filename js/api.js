@@ -103,18 +103,6 @@
         return result.id;
       });
     },
-    replace: function (id, record) {
-      return request('/api/entries/' + encodeURIComponent(id) + '/replace', jsonOptions('POST', record)).then(function (result) {
-        window.API.refresh();
-        return result.id;
-      });
-    },
-    replace: function (id, record) {
-      return request('/api/entries/' + encodeURIComponent(id) + '/replace', jsonOptions('POST', record)).then(function (result) {
-        window.API.refresh();
-        return result.id;
-      });
-    },
     update: function (id, patch) {
       return request('/api/entries/' + encodeURIComponent(id), jsonOptions('PATCH', patch)).then(function (result) {
         window.API.refresh();

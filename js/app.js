@@ -1,11 +1,11 @@
 (function () {
   var LATE_DAYS = (window.APP_CONFIG && window.APP_CONFIG.lateDays) || 7;
-  var rows = [], filter = 'all', user = null, unsub = null, savingMovement = false, checkingAuth = false, toastTimer = null, replacingEntry = null, replacementDocumentId = null;
+  var rows = [], filter = 'all', user = null, unsub = null, savingMovement = false, checkingAuth = false, toastTimer = null;
   var photos = { gate: null, item: null, ret: null };
   var $ = function (id) { return document.getElementById(id); };
 
   var PERMS = {
-    security: { log: true, ret: true, edit: false, correct: true, void: true, users: false },
+    security: { log: true, ret: true, edit: false, correct: true, users: false },
     manager: { log: false, ret: false, edit: false, users: false },
     admin: { log: false, ret: false, edit: false, users: true }
   };
@@ -42,7 +42,6 @@
     return Number.isNaN(date.getTime()) ? '-' : date.toLocaleString();
   }
   function status(r) {
-    if (r.voided) return { k: 'voided', t: 'Voided', c: 'p-void' };
     if (r.direction === 'in') return { k: 'in', t: 'Received', c: 'p-in' };
     if (r.kind === 'site') return r.returnedOn ? { k: 'back', t: 'Returned', c: 'p-ok' } : { k: 'site', t: 'No return expected', c: 'p-na' };
     if (r.returnedOn) return { k: 'back', t: 'Returned ' + fmt(r.returnedOn), c: 'p-ok' };
@@ -98,8 +97,8 @@
     var project = $('projectFilter').value;
     var dateFrom = $('dateFrom').value;
     var dateTo = $('dateTo').value;
-    var activeRows = rows.filter(function (r) { return !r.voided; });
-    var list = rows.filter(function (r) { return filter === 'voided' ? r.voided : !r.voided; })
+    var activeRows = rows;
+    var list = rows.slice()
       .sort(function (a, b) { return (b.dateOut || '').localeCompare(a.dateOut || '') || (b.createdAt || 0) - (a.createdAt || 0); });
     var out = activeRows.filter(function (r) { return r.kind === 'sample' && !r.returnedOn; });
     $('sAll').textContent = activeRows.length;
@@ -116,7 +115,7 @@
       if (project && r.projectName !== project) return false;
       if (dateFrom && r.dateOut < dateFrom) return false;
       if (dateTo && r.dateOut > dateTo) return false;
-      if (q && [r.item, r.projectName, r.receivedFrom, r.takenBy, r.approvedBy, r.recordedBy, r.loggedBy, r.notes, r.voidReason].join(' ').toLowerCase().indexOf(q) < 0) return false;
+      if (q && [r.item, r.projectName, r.receivedFrom, r.takenBy, r.approvedBy, r.recordedBy, r.loggedBy, r.notes].join(' ').toLowerCase().indexOf(q) < 0) return false;
       return true;
     });
     var g = $('grid');
@@ -125,11 +124,9 @@
       return;
     }
     if (!list.length) {
-      var emptyMessage = filter === 'voided'
-        ? 'No voided entries.'
-        : (rows.length && !activeRows.length
-          ? 'No active movements. Select “Voided” to review replaced entries.'
-          : (rows.length ? 'Nothing matches these filters.' : (can('log') ? 'No entries yet. Tap "Log item in" or "Log item out" to add the first one.' : 'No entries yet.')));
+      var emptyMessage = rows.length
+        ? 'Nothing matches these filters.'
+        : (can('log') ? 'No entries yet. Tap "Log item in" or "Log item out" to add the first one.' : 'No entries yet.');
       g.innerHTML = '<div class="empty">' + emptyMessage + '</div>';
       return;
     }
@@ -137,7 +134,7 @@
       var s = status(r);
       var incoming = r.direction === 'in';
       var documentLabel = incoming ? 'Waybill / invoice' : 'Gate pass';
-      return '<article class="card' + (s.k === 'late' ? ' overdue' : '') + (r.voided ? ' voided' : '') + '" data-id="' + esc(r.id) + '" role="button" tabindex="0" aria-label="View record: ' + esc(r.item || 'item') + '">' +
+      return '<article class="card' + (s.k === 'late' ? ' overdue' : '') + '" data-id="' + esc(r.id) + '" role="button" tabindex="0" aria-label="View record: ' + esc(r.item || 'item') + '">' +
         '<div class="thumbs"><div>' + (r.itemImg ? '<img loading="lazy" data-pid="' + esc(r.itemImg) + '" alt="Photo of item">' : '') + '<small>Item</small></div>' +
         '<div>' + (r.documentImg ? '<img loading="lazy" data-pid="' + esc(r.documentImg) + '" alt="' + esc(documentLabel) + ' photo">' : '') + '<small>' + esc(documentLabel) + '</small></div></div>' +
         '<div class="cb"><div><span class="pill ' + s.c + '">' + esc(s.t) + '</span></div><h3>' + esc(r.item || '(no description)') + '</h3>' +
@@ -150,7 +147,6 @@
             '<div class="meta">Gate pass signed / authorized by ' + esc(r.approvedBy) + '</div>' +
             '<div class="meta">Recorded by security: ' + esc(r.recordedBy || r.loggedBy) + '</div>' +
             '<div class="meta">Out ' + fmt(r.dateOut) + '</div>') +
-        (r.voided ? '<div class="meta">Replacement reason: ' + esc(r.voidReason) + '</div>' : '') +
         '</div></article>';
     }).join('');
     hydrate(g);
@@ -203,7 +199,7 @@
       h += '</section></div>';
     }
 
-    var showRet = !r.voided && !incoming && r.kind === 'sample' && !r.returnedOn && can('ret');
+    var showRet = !incoming && r.kind === 'sample' && !r.returnedOn && can('ret');
     if (showRet) {
       h += '<div class="return-form-wrap"><div class="return-form-heading"><b>Record the sample return</b>' +
         '<span>The return will stay linked to this original movement.</span></div>' +
@@ -215,31 +211,6 @@
         '<div class="err" id="rErr"></div><button class="primary" id="rSave">Save return to this record <span aria-hidden="true">→</span></button></div>';
     }
     h += '</section></div>';
-    var replacementRecord = r.replacementEntryId
-      ? rows.filter(function (entry) { return entry.id === r.replacementEntryId; })[0]
-      : null;
-    var originalRecord = r.replacesEntryId
-      ? rows.filter(function (entry) { return entry.id === r.replacesEntryId; })[0]
-      : null;
-    if (r.voided) {
-      h += '<section class="record-stage void-details"><div class="stage-heading"><span class="stage-number">!</span>' +
-        '<div><h3>Voided and replaced</h3><p>' + esc((r.voidedByName || r.voidedBy) + ' (' + r.voidedBy + ')') +
-        ' · ' + esc(fmtDateTime(r.voidedAt)) + '</p></div></div>' +
-        '<div class="void-reason"><b>Reason</b><p>' + esc(r.voidReason) + '</p></div>' +
-        (replacementRecord
-          ? '<button class="related-entry-button" id="openReplacement">Open replacement: ' +
-            esc(replacementRecord.item || 'movement') + ' · ' + esc(fmt(replacementRecord.dateOut)) + '</button>'
-          : '<p class="correction-empty">Replacement record: ' + esc(r.replacementEntryId || 'unavailable') + '</p>') +
-        '</section>';
-    }
-    if (r.replacesEntryId) {
-      h += '<section class="record-stage void-details"><div><h3>Replacement movement</h3>' +
-        '<p>This record replaces a voided movement.</p></div>' +
-        (originalRecord
-          ? '<button class="related-entry-button" id="openOriginal">Open original voided entry</button>'
-          : '<p class="correction-empty">Original record: ' + esc(r.replacesEntryId) + '</p>') +
-        '</section>';
-    }
     var corrections = Array.isArray(r.corrections) ? r.corrections : [];
     if (corrections.length || can('correct')) {
       h += '<section class="record-stage correction-history"><div class="stage-heading">' +
@@ -263,17 +234,11 @@
       h += '</section>';
     }
     if (can('edit')) h += '<div class="record-actions"><button id="eBtn">Edit details</button><button id="dBtn" class="danger-button">Delete record</button></div><div id="eBox"></div>';
-    if (!r.voided && can('void') && r.loggedBy === user.employeeId) {
-      h += '<div class="record-actions"><button class="replace-entry-button" id="replaceEntry">Void and replace this entry</button></div>';
-    }
     $('sheet').innerHTML = h; $('modal').classList.add('show');
     hydrate($('sheet'));
     $('xClose').onclick = closeModal;
     if (can('edit')) { $('eBtn').onclick = function () { editForm(r); }; $('dBtn').onclick = function () { delAsk(r); }; }
     if (showRet) { bindPhoto($('pRet'), 'ret', 1000); $('rSave').onclick = function () { saveReturn(r); }; }
-    if ($('replaceEntry')) $('replaceEntry').onclick = function () { beginReplacement(r); };
-    if ($('openReplacement')) $('openReplacement').onclick = function () { openModal(replacementRecord.id); };
-    if ($('openOriginal')) $('openOriginal').onclick = function () { openModal(originalRecord.id); };
     if (can('correct')) {
       $('saveCorrection').onclick = function () {
         var note = $('correctionNote').value.trim();
@@ -395,85 +360,10 @@
     if (hint) hint.textContent = 'Take or choose a photo';
   }
 
-  function showExistingPhoto(boxId, photoId) {
-    if (!photoId) return;
-    var box = $(boxId);
-    var image = document.createElement('img');
-    image.src = API.photoUrl(photoId);
-    image.alt = 'Existing photo; it will be reused unless replaced';
-    box.insertBefore(image, box.firstChild);
-    var hint = box.querySelector('.photo-hint');
-    if (hint) hint.textContent = 'Existing photo · tap to replace';
-  }
-
-  function setMovementNavigationDisabled(disabled) {
-    ['tDash', 'tNew', 'tIn', 'tUsers'].forEach(function (id) { $(id).disabled = disabled; });
-  }
-
-  function beginReplacement(record) {
-    replacingEntry = record;
-    photos.gate = photos.item = null;
-    resetPhoto('pGate', 'gate');
-    resetPhoto('pItem', 'item');
-    show(record.direction === 'in' ? 'new-in' : 'new');
-    $('replacementDirection').value = record.direction;
-    $('replacementDirection').disabled = !!record.returnedOn;
-    replacementDocumentId = record.documentImg;
-    $('kind').value = record.kind;
-    $('kind').disabled = !!record.returnedOn;
-    toggleExp();
-    $('item').value = record.item || '';
-    $('projectName').value = record.projectName || '';
-    $('receivedFrom').value = record.receivedFrom || '';
-    $('takenBy').value = record.takenBy || '';
-    $('approvedBy').value = record.approvedBy || '';
-    $('recordedBy').value = record.recordedBy || (user && user.name) || '';
-    $('dateOut').value = record.dateOut || today();
-    $('expRet').value = record.expectedReturn || addDays(today(), LATE_DAYS);
-    $('notes').value = record.notes || '';
-    $('err').textContent = '';
-    $('replacementErr').textContent = '';
-    $('replacementReason').value = '';
-    $('replacementBox').classList.remove('hide');
-    $('movementHeading').textContent = 'Replace an incorrect entry';
-    $('movementDescription').textContent = 'Correct the details below. The original will stay in the register as voided.';
-    $('movementPrompt').textContent = 'Review and correct this movement';
-    $('photoRequirement').textContent = 'Existing photos will be reused unless you choose replacements';
-    $('saveHint').textContent = 'The original is voided only when this replacement saves successfully.';
-    $('save').innerHTML = 'Void old entry and save replacement <span aria-hidden="true">→</span>';
-    showExistingPhoto('pGate', replacementDocumentId);
-    showExistingPhoto('pItem', record.itemImg);
-    setMovementNavigationDisabled(true);
-    closeModal();
-  }
-
-  function cancelReplacement() {
-    if (!replacingEntry) return;
-    replacingEntry = null;
-    replacementDocumentId = null;
-    photos.gate = photos.item = null;
-    resetPhoto('pGate', 'gate');
-    resetPhoto('pItem', 'item');
-    ['item', 'projectName', 'receivedFrom', 'takenBy', 'approvedBy', 'notes'].forEach(function (id) { $(id).value = ''; });
-    $('recordedBy').value = (user && user.name) || '';
-    $('dateOut').value = today();
-    $('expRet').value = addDays(today(), LATE_DAYS);
-    $('replacementReason').value = '';
-    $('replacementErr').textContent = '';
-    $('replacementDirection').disabled = false;
-    $('kind').disabled = false;
-    $('replacementBox').classList.add('hide');
-    $('saveHint').textContent = 'Photos are stored securely with the record.';
-    setMovementNavigationDisabled(false);
-    show('dash');
-  }
-
   function saveNew() {
     if (savingMovement) return;
-    var replacementSource = replacingEntry;
     var direction = $('direction').value;
     var incoming = direction === 'in';
-    var replacementReason = replacementSource ? $('replacementReason').value.trim() : '';
     var v = {
       direction: direction, kind: incoming ? 'site' : $('kind').value,
       item: $('item').value.trim(), projectName: $('projectName').value.trim(),
@@ -483,11 +373,6 @@
       expectedReturn: !incoming && $('kind').value === 'sample' ? $('expRet').value : ''
     };
     var err = $('err'); err.textContent = '';
-    $('replacementErr').textContent = '';
-    if (replacementSource && !replacementReason) {
-      $('replacementErr').textContent = 'Enter a reason for replacing this movement.';
-      return;
-    }
     if (!v.item || !v.recordedBy || !v.dateOut || (!incoming && (!v.takenBy || !v.approvedBy))) {
       err.textContent = incoming
         ? 'Fill in the item, security officer recording it and date received.'
@@ -496,64 +381,31 @@
     }
     if (!incoming && v.kind === 'sample' && !v.expectedReturn) { err.textContent = 'Set the expected return date for this sample.'; return; }
     if (!incoming && v.kind === 'sample' && v.expectedReturn < v.dateOut) { err.textContent = 'The expected return date cannot be before the date taken out.'; return; }
-    if (replacementSource && replacementSource.returnedOn && replacementSource.returnedOn < v.dateOut) {
-      $('replacementErr').textContent = 'The replacement date cannot be after this sample’s recorded return date.';
-      return;
-    }
-    if (replacementSource && replacementSource.returnedOn && v.kind !== 'sample') {
-      $('replacementErr').textContent = 'A returned sample must be replaced with another sample.';
-      return;
-    }
-    if ((!photos.gate && !(replacementSource && replacementDocumentId)) ||
-        (!photos.item && !(replacementSource && replacementSource.itemImg))) {
+    if (!photos.gate || !photos.item) {
       err.textContent = incoming ? 'Add both photos: the waybill/invoice and the item.' : 'Add both photos: the gate pass and the item.';
       return;
     }
     savingMovement = true;
     var btn = $('save'); btn.disabled = true;
-    btn.textContent = (photos.gate || photos.item) ? 'Uploading photos…' : 'Saving replacement…';
-    var gateUpload = photos.gate ? API.uploadPhoto(photos.gate) : Promise.resolve(replacementDocumentId);
-    var itemUpload = photos.item ? API.uploadPhoto(photos.item) : Promise.resolve(replacementSource.itemImg);
-    Promise.all([gateUpload, itemUpload]).then(function (ids) {
-      btn.textContent = replacementSource ? 'Saving replacement…' : 'Saving record…';
+    btn.textContent = 'Uploading photos…';
+    Promise.all([API.uploadPhoto(photos.gate), API.uploadPhoto(photos.item)]).then(function (ids) {
+      btn.textContent = 'Saving record…';
       v.documentImg = ids[0]; v.itemImg = ids[1]; v.createdAt = Date.now();
-      if (replacementSource) {
-        v.voidReason = replacementReason;
-        if (replacementSource.returnedOn) {
-          v.returnedOn = replacementSource.returnedOn;
-          v.receivedBy = replacementSource.receivedBy;
-          v.returnedImg = replacementSource.returnedImg;
-        }
-        return API.replace(replacementSource.id, v);
-      }
       return API.add(v);
     }).then(function () {
-      var wasReplacement = !!replacementSource;
       ['item', 'projectName', 'receivedFrom', 'takenBy', 'approvedBy', 'notes'].forEach(function (k) { $(k).value = ''; });
       photos.gate = photos.item = null;
       resetPhoto('pGate', 'gate');
       resetPhoto('pItem', 'item');
-      if (wasReplacement) {
-        replacingEntry = null;
-        replacementDocumentId = null;
-        $('replacementBox').classList.add('hide');
-        $('replacementReason').value = '';
-        $('replacementDirection').disabled = false;
-        $('kind').disabled = false;
-        $('saveHint').textContent = 'Photos are stored securely with the record.';
-        setMovementNavigationDisabled(false);
-      }
       show('dash');
-      showToast(wasReplacement ? 'Entry replaced. The original remains in history.' : (incoming ? 'Item received successfully.' : 'Item logged out successfully.'));
+      showToast(incoming ? 'Item received successfully.' : 'Item logged out successfully.');
     }).catch(function (e) {
-      (replacementSource ? $('replacementErr') : err).textContent = (e && e.message) || 'Could not save the entry. Try again.';
+      err.textContent = (e && e.message) || 'Could not save the entry. Try again.';
     })
       .then(function () {
         savingMovement = false;
         btn.disabled = false;
-        btn.innerHTML = replacingEntry
-          ? 'Void old entry and save replacement <span aria-hidden="true">→</span>'
-          : (incoming ? 'Save item in <span aria-hidden="true">→</span>' : 'Save item out <span aria-hidden="true">→</span>');
+        btn.innerHTML = incoming ? 'Save item in <span aria-hidden="true">→</span>' : 'Save item out <span aria-hidden="true">→</span>';
       });
   }
 
@@ -767,27 +619,7 @@
   $('tIn').onclick = function () { show('new-in'); };
   $('tUsers').onclick = function () { show('users'); };
   $('kind').onchange = toggleExp;
-  $('replacementDirection').addEventListener('change', function () {
-    if (!replacingEntry) return;
-    var direction = $('replacementDirection').value;
-    setDirection(direction);
-    if (direction === replacingEntry.direction) {
-      replacementDocumentId = replacingEntry.documentImg;
-      showExistingPhoto('pGate', replacementDocumentId);
-    } else {
-      replacementDocumentId = null;
-    }
-    $('movementHeading').textContent = 'Replace an incorrect entry';
-    $('movementDescription').textContent = 'Correct the details below. The original will stay in the register as voided.';
-    $('movementPrompt').textContent = 'Review and correct this movement';
-    $('photoRequirement').textContent = replacementDocumentId
-      ? 'Existing photos will be reused unless you choose replacements'
-      : 'Choose the correct document photo; the item photo can be reused or replaced';
-    $('saveHint').textContent = 'The original is voided only when this replacement saves successfully.';
-    $('save').innerHTML = 'Void old entry and save replacement <span aria-hidden="true">→</span>';
-  });
   $('save').onclick = saveNew;
-  $('cancelReplacement').onclick = cancelReplacement;
   $('q').addEventListener('input', render);
   ['directionFilter', 'projectFilter', 'dateFrom', 'dateTo'].forEach(function (id) {
     $(id).addEventListener('change', render);

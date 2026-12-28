@@ -342,14 +342,7 @@ function recordFromRow(row) {
     createdAt: row.createdAt,
     returnedOn: row.returnedOn || '',
     receivedBy: row.receivedBy || '',
-    returnedImg: row.returnedImg || '',
-    voided: !!row.voidedEntryId,
-    voidedBy: row.voidedByEmployeeId || '',
-    voidedByName: row.voidedByName || '',
-    voidedAt: row.voidedAt || null,
-    voidReason: row.voidReason || '',
-    replacementEntryId: row.replacementEntryId || '',
-    replacesEntryId: row.replacesEntryId || ''
+    returnedImg: row.returnedImg || ''
   };
 }
 
@@ -368,12 +361,8 @@ async function listEntries(env) {
   const result = await env.DB.prepare(
     'SELECT e.id, e.direction, e.kind, e.item, e.taken_by AS takenBy, e.approved_by AS approvedBy, e.project_name AS projectName, e.received_from AS receivedFrom, e.date_out AS dateOut, ' +
     'e.expected_return AS expectedReturn, e.gate_img AS documentImg, e.item_img AS itemImg, e.notes, e.logged_by AS loggedBy, e.recorded_by AS recordedBy, ' +
-    'e.created_at AS createdAt, e.returned_on AS returnedOn, e.received_by AS receivedBy, e.returned_img AS returnedImg, ' +
-    'v.entry_id AS voidedEntryId, v.replacement_entry_id AS replacementEntryId, v.voided_by_employee_id AS voidedByEmployeeId, ' +
-    'v.voided_by_name AS voidedByName, v.reason AS voidReason, v.voided_at AS voidedAt, ' +
-    'p.entry_id AS replacesEntryId ' +
-    'FROM gate_entries e LEFT JOIN entry_voids v ON v.entry_id = e.id ' +
-    'LEFT JOIN entry_voids p ON p.replacement_entry_id = e.id ' +
+    'e.created_at AS createdAt, e.returned_on AS returnedOn, e.received_by AS receivedBy, e.returned_img AS returnedImg ' +
+    'FROM gate_entries e WHERE NOT EXISTS (SELECT 1 FROM entry_voids v WHERE v.entry_id = e.id) ' +
     'ORDER BY e.date_out DESC, e.created_at DESC'
   ).all();
   const correctionResult = await env.DB.prepare(
@@ -473,67 +462,6 @@ function movementInsertStatement(env, id, user, movement, createdAt, returned) {
   );
 }
 
-async function replaceEntry(request, env, user, entryId) {
-  assertSameOrigin(request, env);
-  const data = await readJson(request);
-  const reason = requiredText(data.voidReason, 'Reason for replacement', 1000);
-  const source = await env.DB.prepare(
-    'SELECT e.logged_by AS loggedBy, e.returned_on AS returnedOn, e.received_by AS receivedBy, e.returned_img AS returnedImg, ' +
-    'v.entry_id AS voidedEntryId FROM gate_entries e LEFT JOIN entry_voids v ON v.entry_id = e.id WHERE e.id = ?'
-  ).bind(entryId).first();
-  if (!source) fail(404, 'Entry not found.');
-  if (source.loggedBy !== user.employeeId) fail(403, 'Only the security officer who logged this entry can replace it.');
-  if (source.voidedEntryId) fail(409, 'This entry has already been replaced.');
-
-  const movement = await normalizeMovement(data, env);
-  let returned = null;
-  if (source.returnedOn) {
-    if (movement.direction !== 'out' || movement.kind !== 'sample') {
-      fail(400, 'A returned sample must be replaced with another outbound sample entry.');
-    }
-    if (!isDate(source.returnedOn) || source.returnedOn < movement.dateOut) {
-      fail(400, 'The return date cannot be before the replacement movement date.');
-    }
-    const receivedBy = requiredText(source.receivedBy, 'Received by', 200);
-    const returnedImg = requirePhotoId(source.returnedImg, 'Returned item');
-    if (!await env.PHOTOS.head(PHOTO_PREFIX + returnedImg)) fail(400, 'The existing return photo is unavailable.');
-    returned = { returnedOn: source.returnedOn, receivedBy: receivedBy, returnedImg: returnedImg };
-  }
-
-  const replacementId = crypto.randomUUID();
-  const createdAt = Date.now();
-  const insertReplacement = env.DB.prepare(
-    'INSERT INTO gate_entries (id, direction, kind, item, taken_by, approved_by, recorded_by, project_name, received_from, date_out, expected_return, gate_img, item_img, notes, logged_by, created_at, returned_on, received_by, returned_img) ' +
-    'SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? ' +
-    'WHERE EXISTS (SELECT 1 FROM gate_entries WHERE id = ? AND logged_by = ?) ' +
-    'AND NOT EXISTS (SELECT 1 FROM entry_voids WHERE entry_id = ?)'
-  ).bind(
-    replacementId, movement.direction, movement.kind, movement.item, movement.takenBy, movement.approvedBy,
-    movement.recordedBy, movement.projectName, movement.receivedFrom, movement.dateOut,
-    movement.expectedReturn, movement.documentImg, movement.itemImg, movement.notes,
-    user.employeeId, createdAt, returned ? returned.returnedOn : null,
-    returned ? returned.receivedBy : null, returned ? returned.returnedImg : null,
-    entryId, user.employeeId, entryId
-  );
-  const voidSource = env.DB.prepare(
-    'INSERT INTO entry_voids (entry_id, replacement_entry_id, voided_by_employee_id, voided_by_name, reason, voided_at) ' +
-    'SELECT ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM gate_entries WHERE id = ?) ' +
-    'AND EXISTS (SELECT 1 FROM gate_entries WHERE id = ? AND logged_by = ?) ' +
-    'AND NOT EXISTS (SELECT 1 FROM entry_voids WHERE entry_id = ?)'
-  ).bind(
-    entryId, replacementId, user.employeeId, user.name, reason, createdAt,
-    replacementId, entryId, user.employeeId, entryId
-  );
-  const results = await env.DB.batch([insertReplacement, voidSource]);
-  if (!results[0] || !results[0].meta || results[0].meta.changes !== 1) {
-    fail(409, 'This entry has already been replaced or is no longer available.');
-  }
-  if (!results[1] || !results[1].meta || results[1].meta.changes !== 1) {
-    fail(500, 'The replacement was created but could not be linked to the original entry.');
-  }
-  return json({ id: replacementId }, 201);
-}
-
 async function updateEntry(request, env, user, id) {
   assertSameOrigin(request, env);
   if (user.role !== 'security') fail(403, 'Only security can record sample returns.');
@@ -573,7 +501,7 @@ async function updateEntry(request, env, user, id) {
     ' WHERE id = ? AND returned_on IS NULL AND NOT EXISTS (SELECT 1 FROM entry_voids WHERE entry_id = ?)';
   values.push(id);
   const result = await env.DB.prepare(sql).bind(...values).run();
-  if (!result.meta || result.meta.changes === 0) fail(409, 'This entry has been voided or already marked as returned.');
+  if (!result.meta || result.meta.changes === 0) fail(409, 'This movement is unavailable or already marked as returned.');
   return new Response(null, { status: 204 });
 }
 
@@ -649,10 +577,6 @@ async function handleApi(request, env) {
   if (parts.length === 2 && parts[1] === 'entries' && request.method === 'POST') {
     if (user.role !== 'security') fail(403, 'Only security can record item movements.');
     return createEntry(request, env, user);
-  }
-  if (parts.length === 4 && parts[1] === 'entries' && parts[3] === 'replace' && request.method === 'POST') {
-    if (user.role !== 'security') fail(403, 'Only security can replace movement entries.');
-    return replaceEntry(request, env, user, decodeURIComponent(parts[2]));
   }
   if (parts.length === 4 && parts[1] === 'entries' && parts[3] === 'corrections' && request.method === 'POST') {
     if (user.role !== 'security') fail(403, 'Only security can add correction notes.');
