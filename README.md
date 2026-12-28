@@ -117,10 +117,12 @@ Test the production hostname with one account for each role:
 
 - Security can log items in with waybill/invoice and item photos, log items out with gate-pass and item photos, and record sample returns. Security cannot edit movement details or delete movements.
 - Security can add an append-only correction note to a record; the note records the officer and time and is visible in the record history. The original entry stays unchanged.
+- Security can void and replace only entries they logged. A required reason, officer, timestamp, and link to the replacement are retained; voided entries remain in the Voided filter and are excluded from active totals. Returned samples keep their return details on the replacement.
+- A different security officer, manager, or admin cannot void/replace someone else's entry; no role can hard-delete a movement.
 - Manager can view, search, and filter records, but cannot make changes.
-- Admin can view the overview, create employee accounts, and reset passwords by employee ID. Admin cannot create or return movements, upload movement photos, add correction notes, view the employee account list, deactivate accounts, or edit/delete records.
+- Admin can view the overview, create employee accounts, and reset passwords by employee ID. Admin cannot create or return movements, upload movement photos, add correction notes, view the employee account list, deactivate accounts, void/replace, or edit/delete records.
 - An incorrect password is rejected and repeated failures lock the account temporarily.
-- A manager cannot create, return, edit, or delete movements.
+- A manager cannot create, return, edit, delete, or void/replace movements.
 
 Do not use real company records until all role checks, photo uploads, and return flows pass. Keep the R2 bucket private.
 
@@ -130,7 +132,7 @@ Run `npm run dev` for local Worker/frontend changes. Apply migrations locally wi
 
 ## Roles
 
-- **Security:** log items in and out, record sample returns, and append correction notes.
+- **Security:** log items in and out, record sample returns, append correction notes, and void/replace their own movement entries. They cannot hard-delete records.
 - **Manager:** view and search entries.
 - **Admin:** view the overview, create employee accounts, and reset employee passwords.
 
