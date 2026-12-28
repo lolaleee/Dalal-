@@ -1,14 +1,14 @@
 # Dalal Steel In & Out
 
-A gate movement register for company items entering and leaving the site, including samples returning. Security logs inbound and outbound movements, managers view records, and administrators can edit and delete.
+A gate movement register for company items entering and leaving the site, including samples returning. Security logs inbound and outbound movements, managers view records, and administrators view the overview and create employee accounts.
 
 ## How sign-in works
 
 Staff sign in with an **employee ID and password**. The app does not use email addresses for authentication. The Worker verifies a salted PBKDF2-SHA-256 password hash (100,000 iterations) in D1 and issues an eight-hour, HttpOnly session cookie. Five incorrect attempts lock that employee account for 15 minutes; repeated requests from one IP are also temporarily throttled. Role checks happen in the Worker, not just in the frontend.
 
-An administrator creates staff accounts, assigns security/manager/admin roles, resets passwords, and deactivates access from **Manage accounts**. Passwords must be at least 12 characters and are never shown again after account creation/reset. Each staff member should use their own employee ID; do not share accounts.
+An administrator can create staff accounts, assign security/manager/admin roles, and reset an employee's password from **Create user**. Resetting a password signs that employee out of all sessions; the administrator needs the employee ID but cannot view the account list or deactivate accounts. Administrators cannot log movements or edit/delete records. Passwords must be at least 12 characters and are never shown again after account creation or reset. Each staff member should use their own employee ID; do not share accounts.
 
-The first administrator is created through a one-time bootstrap setup key. Set the Worker secret before deployment, create the initial admin through the setup form, then delete the secret. Keep at least two active admin accounts so an administrator can reset the other's password if needed.
+The first administrator is created through a one-time bootstrap setup key. Set the Worker secret before deployment, create the initial admin through the setup form, then delete the secret. Account deactivation is not available in the app; keep administrator credentials secure.
 
 ## Cloudflare resources
 
@@ -111,15 +111,15 @@ Do not enable **Protect this Worker behind Access** for this app; that would add
 
 ### 5. Add staff and test
 
-Sign in as the initial admin, open **Manage accounts**, and create an individual account for each employee. Assign the appropriate role and give the employee their initial password through a secure channel. The admin can reset it later; there is no email-based recovery.
+Sign in as the initial admin and open **Create user** to add employee accounts or reset an employee password. Assign the appropriate role and give the employee their initial password or reset password through a secure channel. There is no email-based recovery; provide the employee ID to identify the account to reset.
 
 Test the production hostname with one account for each role:
 
-- Security can log items in with waybill/invoice and item photos, log items out with gate-pass and item photos, and record sample returns. Security cannot edit or delete movements.
+- Security can log items in with waybill/invoice and item photos, log items out with gate-pass and item photos, and record sample returns. Security cannot edit movement details or delete movements.
+- Security can add an append-only correction note to a record; the note records the officer and time and is visible in the record history. The original entry stays unchanged.
 - Manager can view, search, and filter records, but cannot make changes.
-- Admin can edit and delete records.
+- Admin can view the overview, create employee accounts, and reset passwords by employee ID. Admin cannot create or return movements, upload movement photos, add correction notes, view the employee account list, deactivate accounts, or edit/delete records.
 - An incorrect password is rejected and repeated failures lock the account temporarily.
-- A deactivated account cannot sign in.
 - A manager cannot create, return, edit, or delete movements.
 
 Do not use real company records until all role checks, photo uploads, and return flows pass. Keep the R2 bucket private.
@@ -130,15 +130,15 @@ Run `npm run dev` for local Worker/frontend changes. Apply migrations locally wi
 
 ## Roles
 
-- **Security:** log items in and out, and record sample returns.
+- **Security:** log items in and out, record sample returns, and append correction notes.
 - **Manager:** view and search entries.
-- **Admin:** all security actions, plus edit and delete.
+- **Admin:** view the overview, create employee accounts, and reset employee passwords.
 
 Role checks live in the Worker. Hiding buttons in the frontend only improves the user experience; it is not the security boundary.
 
 ## Good next improvements
 
-1. **Add an audit trail.** Record the employee ID and timestamp for each return, edit, and deletion, not just the item details. Consider making the event history append-only.
+1. **Extend the audit trail.** Record the employee ID and timestamp for sample returns and account password resets as well as correction notes.
 2. **Automate tests and staging.** Test the role matrix, password/session flows, date rules, and photo upload/return flows before each production deploy.
 3. **Plan recovery and cleanup.** Set up D1 backups and a process for orphaned R2 photos left behind if an upload succeeds but a record save fails.
 4. **Add operational features.** Overdue alerts, CSV export, filters by date or site, and a gate-pass/reference number can make the register more useful.

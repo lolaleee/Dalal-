@@ -56,7 +56,7 @@
       <button id="tDash" class="nav-item on"><span class="nav-icon">▦</span>Overview</button>
       <button id="tIn" class="nav-item"><span class="nav-icon">↓</span>Log item in</button>
       <button id="tNew" class="nav-item"><span class="nav-icon">＋</span>Log item out</button>
-      <button id="tUsers" class="nav-item hide"><span class="nav-icon">♙</span>Manage accounts</button>
+      <button id="tUsers" class="nav-item hide"><span class="nav-icon">♙</span>Create user</button>
     </nav>
     <div class="sidebar-bottom">
       <div class="access-card"><span class="live-dot"></span><div><b>Protected workspace</b><small>Employee ID sign-in</small></div></div>
@@ -142,10 +142,10 @@
     </section>
     <section id="vUsers" class="page-section hide">
       <div class="welcome-row">
-        <div><span class="eyebrow">ADMINISTRATION</span><h2>Manage employee accounts</h2><p>Create accounts, assign roles, reset passwords, or deactivate access.</p></div>
+        <div><span class="eyebrow">ADMINISTRATION</span><h2>Create employee account</h2><p>Create an employee ID, assign a role, and set an initial password.</p></div>
       </div>
       <div class="panel form user-create-form">
-        <div class="form-section-title"><span class="step-number">＋</span><div><b>Create an employee account</b><small>Give each person an individual ID and password</small></div></div>
+        <div class="form-section-title"><span class="step-number">＋</span><div><b>New employee</b><small>Give each person an individual ID and password</small></div></div>
         <div class="two">
           <label>Employee ID <input id="newEmployeeId" autocomplete="off" maxlength="32" placeholder="e.g. EMP-1042"></label>
           <label>Full name <input id="newUserName" autocomplete="off" maxlength="200" placeholder="Employee name"></label>
@@ -157,8 +157,15 @@
         <div class="err" id="usersErr"></div>
         <div><button class="primary" id="createUser" type="button">Create account <span aria-hidden="true">→</span></button></div>
       </div>
-      <div class="records-heading user-list-heading"><div><span class="eyebrow">STAFF</span><h2>Employee accounts</h2></div></div>
-      <div class="user-list" id="usersGrid"><div class="empty">Loading accounts…</div></div>
+      <div class="panel form user-create-form">
+        <div class="form-section-title"><span class="step-number">↻</span><div><b>Reset an employee password</b><small>The employee will need to sign in again with the new password</small></div></div>
+        <div class="two">
+          <label>Employee ID <input id="resetEmployeeId" autocomplete="off" maxlength="32" placeholder="e.g. EMP-1042"></label>
+          <label>New password <input id="resetUserPassword" type="password" autocomplete="new-password" minlength="12" placeholder="At least 12 characters"></label>
+        </div>
+        <div class="err" id="resetErr"></div>
+        <div><button class="primary" id="resetPassword" type="button">Reset password <span aria-hidden="true">→</span></button></div>
+      </div>
     </section>
     <footer class="workspace-footer"><span>DALAL STEEL <span>•</span> IN &amp; OUT CONTROL</span><span>Company records are access-controlled.</span></footer>
   </main>

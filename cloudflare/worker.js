@@ -13,15 +13,6 @@ const PHOTO_TYPES = {
   'image/webp': 'webp'
 };
 const ENTRY_COLUMNS = {
-  item: 'item',
-  takenBy: 'taken_by',
-  approvedBy: 'approved_by',
-  recordedBy: 'recorded_by',
-  projectName: 'project_name',
-  receivedFrom: 'received_from',
-  dateOut: 'date_out',
-  expectedReturn: 'expected_return',
-  notes: 'notes',
   returnedOn: 'returned_on',
   receivedBy: 'received_by',
   returnedImg: 'returned_img'
@@ -253,14 +244,6 @@ async function logout(request, env) {
   return response;
 }
 
-async function listUsers(env) {
-  const result = await env.DB.prepare(
-    'SELECT employee_id AS employeeId, display_name AS name, role, active, created_at AS createdAt ' +
-    'FROM app_users ORDER BY employee_id'
-  ).all();
-  return json({ users: result.results || [] });
-}
-
 async function createUser(request, env) {
   assertSameOrigin(request, env);
   const data = await readJson(request);
@@ -280,47 +263,26 @@ async function createUser(request, env) {
   return json({ employeeId: employeeId }, 201);
 }
 
-async function updateUser(request, env, user, rawEmployeeId) {
+async function resetUserPassword(request, env, rawEmployeeId) {
   assertSameOrigin(request, env);
   const employeeId = normalizeEmployeeId(rawEmployeeId);
   const data = await readJson(request);
-  const keys = Object.keys(data);
-  if (!keys.length || keys.some((key) => !['role', 'active', 'password'].includes(key))) {
-    fail(400, 'Provide a role, active status, or password to update.');
+  if (Object.keys(data).length !== 1 || !Object.prototype.hasOwnProperty.call(data, 'password')) {
+    fail(400, 'Only the employee password can be reset here.');
   }
-  if (Object.prototype.hasOwnProperty.call(data, 'role') && !['security', 'manager', 'admin'].includes(data.role)) {
-    fail(400, 'Choose a valid role.');
-  }
-  if (Object.prototype.hasOwnProperty.call(data, 'active') && typeof data.active !== 'boolean') {
-    fail(400, 'Active status must be true or false.');
-  }
-  const target = await env.DB.prepare(
-    'SELECT id, role, active FROM app_users WHERE employee_id = ?'
-  ).bind(employeeId).first();
-  if (!target) fail(404, 'Employee account not found.');
-  const nextRole = data.role || target.role;
-  const nextActive = Object.prototype.hasOwnProperty.call(data, 'active') ? data.active : !!target.active;
-  if ((!nextActive || nextRole !== 'admin') && target.role === 'admin' && target.active) {
-    const otherAdmins = await env.DB.prepare(
-      'SELECT COUNT(*) AS count FROM app_users WHERE role = ? AND active = 1 AND id != ?'
-    ).bind('admin', target.id).first();
-    if (otherAdmins.count === 0) fail(409, 'Keep at least one active administrator account.');
-  }
-  if (!nextActive && target.id === user.id) fail(400, 'You cannot deactivate your own account.');
-  let salt = null, hash = null;
-  if (Object.prototype.hasOwnProperty.call(data, 'password')) {
-    const password = passwordValue(data.password, 'New password');
-    salt = randomHex(16);
-    hash = await passwordHash(password, salt);
-  }
+  const password = passwordValue(data.password, 'New password');
+  const user = await env.DB.prepare('SELECT id FROM app_users WHERE employee_id = ?').bind(employeeId).first();
+  if (!user) fail(404, 'Employee account not found.');
+
+  const salt = randomHex(16);
+  const hash = await passwordHash(password, salt);
   const now = Date.now();
-  await env.DB.prepare(
-    'UPDATE app_users SET role = ?, active = ?, password_salt = COALESCE(?, password_salt), ' +
-    'password_hash = COALESCE(?, password_hash), failed_attempts = 0, locked_until = NULL, updated_at = ? WHERE id = ?'
-  ).bind(nextRole, nextActive ? 1 : 0, salt, hash, now, target.id).run();
-  if (!nextActive || hash) {
-    await env.DB.prepare('DELETE FROM user_sessions WHERE user_id = ?').bind(target.id).run();
-  }
+  await env.DB.batch([
+    env.DB.prepare(
+      'UPDATE app_users SET password_salt = ?, password_hash = ?, failed_attempts = 0, locked_until = NULL, updated_at = ? WHERE id = ?'
+    ).bind(salt, hash, now, user.id),
+    env.DB.prepare('DELETE FROM user_sessions WHERE user_id = ?').bind(user.id)
+  ]);
   return new Response(null, { status: 204 });
 }
 
@@ -402,7 +364,36 @@ async function listEntries(env) {
     'created_at AS createdAt, returned_on AS returnedOn, received_by AS receivedBy, returned_img AS returnedImg ' +
     'FROM gate_entries ORDER BY date_out DESC, created_at DESC'
   ).all();
-  return (result.results || []).map(recordFromRow);
+  const correctionResult = await env.DB.prepare(
+    'SELECT entry_id AS entryId, employee_id AS employeeId, employee_name AS employeeName, note, created_at AS createdAt ' +
+    'FROM entry_corrections ORDER BY entry_id, created_at ASC'
+  ).all();
+  const correctionsByEntry = new Map();
+  for (const correction of correctionResult.results || []) {
+    if (!correctionsByEntry.has(correction.entryId)) correctionsByEntry.set(correction.entryId, []);
+    correctionsByEntry.get(correction.entryId).push(correction);
+  }
+  return (result.results || []).map((row) => {
+    const record = recordFromRow(row);
+    record.corrections = correctionsByEntry.get(row.id) || [];
+    return record;
+  });
+}
+
+async function addCorrection(request, env, user, entryId) {
+  assertSameOrigin(request, env);
+  const data = await readJson(request);
+  if (Object.keys(data).length !== 1 || !Object.prototype.hasOwnProperty.call(data, 'note')) {
+    fail(400, 'Provide only the correction note.');
+  }
+  const note = requiredText(data.note, 'Correction note', 2000);
+  const entry = await env.DB.prepare('SELECT id FROM gate_entries WHERE id = ?').bind(entryId).first();
+  if (!entry) fail(404, 'Entry not found.');
+  const id = crypto.randomUUID();
+  await env.DB.prepare(
+    'INSERT INTO entry_corrections (id, entry_id, employee_id, employee_name, note, created_at) VALUES (?, ?, ?, ?, ?, ?)'
+  ).bind(id, entryId, user.employeeId, user.name, note, Date.now()).run();
+  return json({ id: id }, 201);
 }
 
 async function createEntry(request, env, user) {
@@ -442,95 +433,43 @@ async function createEntry(request, env, user) {
 
 async function updateEntry(request, env, user, id) {
   assertSameOrigin(request, env);
-  if (user.role !== 'security' && user.role !== 'admin') fail(403, 'Your role cannot update entries.');
+  if (user.role !== 'security') fail(403, 'Only security can record sample returns.');
   const data = await readJson(request);
   const keys = Object.keys(data);
   if (!keys.length) fail(400, 'Provide at least one field to update.');
-  const isReturnUpdate = keys.some((key) => RETURN_FIELDS.includes(key));
-  const allowed = user.role === 'admin'
-    ? new Set(Object.keys(ENTRY_COLUMNS))
-    : new Set(RETURN_FIELDS);
+  const allowed = new Set(RETURN_FIELDS);
   for (const key of keys) {
     if (!allowed.has(key)) fail(403, 'Your role cannot update this field.');
     if (!ENTRY_COLUMNS[key]) fail(400, 'Unknown field: ' + key + '.');
   }
 
-  if (user.role !== 'admin' && !isReturnUpdate) fail(403, 'Only an administrator can edit entry details.');
-  if (isReturnUpdate) {
-    if (!RETURN_FIELDS.every((key) => Object.prototype.hasOwnProperty.call(data, key))) {
-      fail(400, 'A return update needs the return date, receiver, and item photo.');
-    }
-    if (!isDate(data.returnedOn)) fail(400, 'Enter a valid return date.');
-    requiredText(data.receivedBy, 'Received by', 200);
-    requirePhotoId(data.returnedImg, 'Returned item');
-    if (!await env.PHOTOS.head(PHOTO_PREFIX + data.returnedImg)) fail(400, 'Upload the returned item photo before saving the return.');
+  if (!RETURN_FIELDS.every((key) => Object.prototype.hasOwnProperty.call(data, key))) {
+    fail(400, 'A return update needs the return date, receiver, and item photo.');
   }
+  if (!isDate(data.returnedOn)) fail(400, 'Enter a valid return date.');
+  const normalized = {
+    returnedOn: data.returnedOn,
+    receivedBy: requiredText(data.receivedBy, 'Received by', 200),
+    returnedImg: requirePhotoId(data.returnedImg, 'Returned item')
+  };
+  if (!await env.PHOTOS.head(PHOTO_PREFIX + normalized.returnedImg)) fail(400, 'Upload the returned item photo before saving the return.');
 
-  const normalized = {};
-  for (const key of keys) {
-    if (key === 'item') normalized[key] = requiredText(data[key], 'Item description', 500);
-    else if (key === 'takenBy') normalized[key] = requiredText(data[key], 'Taken out by', 200);
-    else if (key === 'approvedBy') normalized[key] = requiredText(data[key], 'Approved by', 200);
-    else if (key === 'recordedBy') normalized[key] = requiredText(data[key], 'Security officer recording this', 200);
-    else if (key === 'projectName') normalized[key] = optionalText(data[key], 'Project name', 200);
-    else if (key === 'receivedFrom') normalized[key] = optionalText(data[key], 'Received from', 200);
-    else if (key === 'dateOut') {
-      if (!isDate(data[key])) fail(400, 'Enter a valid date taken out.');
-      normalized[key] = data[key];
-    } else if (key === 'expectedReturn') {
-      if (data[key] && !isDate(data[key])) fail(400, 'Enter a valid expected return date.');
-      normalized[key] = data[key] || null;
-    } else if (key === 'notes') normalized[key] = optionalText(data[key], 'Notes', 4000);
-    else if (key === 'returnedOn') normalized[key] = data[key];
-    else if (key === 'receivedBy') normalized[key] = requiredText(data[key], 'Received by', 200);
-    else if (key === 'returnedImg') {
-      normalized[key] = requirePhotoId(data[key], 'Returned item');
-      if (!await env.PHOTOS.head(PHOTO_PREFIX + normalized[key])) fail(400, 'Upload the returned item photo before saving the return.');
-    }
-  }
-
-  const current = await env.DB.prepare('SELECT kind, date_out AS dateOut, expected_return AS expectedReturn, returned_on AS returnedOn FROM gate_entries WHERE id = ?').bind(id).first();
+  const current = await env.DB.prepare('SELECT kind, date_out AS dateOut, expected_return AS expectedReturn FROM gate_entries WHERE id = ?').bind(id).first();
   if (!current) fail(404, 'Entry not found.');
-  if (isReturnUpdate && current.kind !== 'sample') fail(400, 'Site materials are not expected to return.');
-  const nextDateOut = normalized.dateOut || current.dateOut;
-  const nextExpectedReturn = Object.prototype.hasOwnProperty.call(normalized, 'expectedReturn')
-    ? normalized.expectedReturn
-    : current.expectedReturn;
-  if (current.kind === 'sample') {
-    if (!isDate(nextExpectedReturn)) fail(400, 'Samples must have a valid expected return date.');
-    if (nextExpectedReturn < nextDateOut) fail(400, 'The expected return date cannot be before the date taken out.');
-  } else if (normalized.expectedReturn) {
-    fail(400, 'Site materials do not use an expected return date.');
-  }
-  const nextReturnedOn = normalized.returnedOn || current.returnedOn;
-  if (nextReturnedOn && isDate(nextReturnedOn) && nextReturnedOn < nextDateOut) {
+  if (current.kind !== 'sample') fail(400, 'Site materials are not expected to return.');
+  if (!isDate(current.expectedReturn)) fail(400, 'Samples must have a valid expected return date.');
+  if (current.expectedReturn < current.dateOut) fail(400, 'The expected return date cannot be before the date taken out.');
+  if (normalized.returnedOn < current.dateOut) {
     fail(400, 'The return date cannot be before the date taken out.');
   }
 
   const assignments = keys.map((key) => ENTRY_COLUMNS[key] + ' = ?');
   const values = keys.map((key) => normalized[key]);
   values.push(id);
-  let sql = 'UPDATE gate_entries SET ' + assignments.join(', ') + ' WHERE id = ?';
-  if (user.role !== 'admin') sql += ' AND returned_on IS NULL';
+  const sql = 'UPDATE gate_entries SET ' + assignments.join(', ') + ' WHERE id = ? AND returned_on IS NULL';
   const result = await env.DB.prepare(sql).bind(...values).run();
   if (!result.meta || result.meta.changes === 0) {
-    if (user.role !== 'admin') fail(409, 'This entry has already been marked as returned.');
-    fail(404, 'Entry not found.');
-  }
-  return new Response(null, { status: 204 });
-}
-
-async function deleteEntry(env, id) {
-  const row = await env.DB.prepare('SELECT gate_img, item_img, returned_img FROM gate_entries WHERE id = ?').bind(id).first();
-  if (!row) fail(404, 'Entry not found.');
-  const result = await env.DB.prepare('DELETE FROM gate_entries WHERE id = ?').bind(id).run();
-  if (!result.meta || result.meta.changes === 0) fail(404, 'Entry not found.');
-  const photoIds = [row.gate_img, row.item_img, row.returned_img].filter(Boolean);
-  try {
-    await Promise.all(photoIds.map((photoId) => env.PHOTOS.delete(PHOTO_PREFIX + photoId)));
-  } catch (error) {
-    console.error('Entry was deleted, but one or more R2 photos could not be removed.', error);
-    return json({ warning: 'The entry was deleted, but photo cleanup failed. Contact an administrator.' });
+    fail(409, 'This entry has already been marked as returned.');
   }
   return new Response(null, { status: 204 });
 }
@@ -590,36 +529,38 @@ async function handleApi(request, env) {
     return json({ user: user });
   }
   if (parts.length === 2 && parts[1] === 'users' && request.method === 'GET') {
-    if (user.role !== 'admin') fail(403, 'Only an administrator can manage employee accounts.');
-    return listUsers(env);
+    fail(403, 'Your role cannot view employee accounts.');
   }
   if (parts.length === 2 && parts[1] === 'users' && request.method === 'POST') {
-    if (user.role !== 'admin') fail(403, 'Only an administrator can manage employee accounts.');
+    if (user.role !== 'admin') fail(403, 'Only an administrator can create employee accounts.');
     return createUser(request, env);
   }
   if (parts.length === 3 && parts[1] === 'users' && request.method === 'PATCH') {
-    if (user.role !== 'admin') fail(403, 'Only an administrator can manage employee accounts.');
-    return updateUser(request, env, user, decodeURIComponent(parts[2]));
+    if (user.role !== 'admin') fail(403, 'Only an administrator can reset employee passwords.');
+    return resetUserPassword(request, env, decodeURIComponent(parts[2]));
   }
   if (parts.length === 2 && parts[1] === 'entries' && request.method === 'GET') {
     const entries = await listEntries(env);
     return json({ entries: entries });
   }
   if (parts.length === 2 && parts[1] === 'entries' && request.method === 'POST') {
-    if (user.role !== 'security' && user.role !== 'admin') fail(403, 'Your role cannot record item movements.');
+    if (user.role !== 'security') fail(403, 'Only security can record item movements.');
     return createEntry(request, env, user);
+  }
+  if (parts.length === 4 && parts[1] === 'entries' && parts[3] === 'corrections' && request.method === 'POST') {
+    if (user.role !== 'security') fail(403, 'Only security can add correction notes.');
+    return addCorrection(request, env, user, decodeURIComponent(parts[2]));
   }
   if (parts.length === 3 && parts[1] === 'entries') {
     const id = decodeURIComponent(parts[2]);
     if (request.method === 'PATCH') return updateEntry(request, env, user, id);
     if (request.method === 'DELETE') {
       assertSameOrigin(request, env);
-      if (user.role !== 'admin') fail(403, 'Only an administrator can delete entries.');
-      return deleteEntry(env, id);
+      fail(403, 'Your role cannot delete entries.');
     }
   }
   if (parts.length === 2 && parts[1] === 'photos' && request.method === 'POST') {
-    if (user.role !== 'security' && user.role !== 'admin') fail(403, 'Your role cannot upload photos.');
+    if (user.role !== 'security') fail(403, 'Only security can upload movement photos.');
     return uploadPhoto(request, env);
   }
   if (parts.length === 3 && parts[1] === 'photos' && request.method === 'GET') {

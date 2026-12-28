@@ -107,20 +107,23 @@
         return result;
       });
     },
+    addCorrection: function (id, note) {
+      return request('/api/entries/' + encodeURIComponent(id) + '/corrections', jsonOptions('POST', { note: note })).then(function (result) {
+        window.API.refresh();
+        return result;
+      });
+    },
     remove: function (id) {
       return request('/api/entries/' + encodeURIComponent(id), { method: 'DELETE' }).then(function (result) {
         window.API.refresh();
         return result;
       });
     },
-    listUsers: function () {
-      return request('/api/users').then(function (result) { return result.users; });
-    },
     createUser: function (data) {
       return request('/api/users', jsonOptions('POST', data));
     },
-    updateUser: function (employeeId, patch) {
-      return request('/api/users/' + encodeURIComponent(employeeId), jsonOptions('PATCH', patch));
+    resetUserPassword: function (employeeId, password) {
+      return request('/api/users/' + encodeURIComponent(employeeId), jsonOptions('PATCH', { password: password }));
     },
     uploadPhoto: function (blob) {
       var body = new FormData();

@@ -5,9 +5,9 @@
   var $ = function (id) { return document.getElementById(id); };
 
   var PERMS = {
-    security: { log: true, ret: true, edit: false, users: false },
+    security: { log: true, ret: true, edit: false, correct: true, users: false },
     manager: { log: false, ret: false, edit: false, users: false },
-    admin: { log: true, ret: true, edit: true, users: true }
+    admin: { log: false, ret: false, edit: false, users: true }
   };
   function can(a) { return !!(user && PERMS[user.role] && PERMS[user.role][a]); }
 
@@ -36,6 +36,10 @@
     if (!d) return '-';
     var p = d.split('-'), m = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
     return +p[2] + ' ' + m[+p[1] - 1] + ' ' + p[0];
+  }
+  function fmtDateTime(value) {
+    var date = new Date(value);
+    return Number.isNaN(date.getTime()) ? '-' : date.toLocaleString();
   }
   function status(r) {
     if (r.direction === 'in') return { k: 'in', t: 'Received', c: 'p-in' };
@@ -202,12 +206,51 @@
         '<div class="err" id="rErr"></div><button class="primary" id="rSave">Save return to this record <span aria-hidden="true">→</span></button></div>';
     }
     h += '</section></div>';
+    var corrections = Array.isArray(r.corrections) ? r.corrections : [];
+    if (corrections.length || can('correct')) {
+      h += '<section class="record-stage correction-history"><div class="stage-heading">' +
+        '<span class="stage-number">✎</span><div><h3>Correction notes</h3>' +
+        '<p>Original movement details remain unchanged.</p></div></div>';
+      if (corrections.length) {
+        h += '<div class="correction-list">' + corrections.map(function (correction) {
+          return '<article class="correction-entry"><div class="correction-meta">' +
+            '<b>' + esc(correction.employeeName) + ' (' + esc(correction.employeeId) + ')</b>' +
+            '<time>' + esc(fmtDateTime(correction.createdAt)) + '</time></div>' +
+            '<p>' + esc(correction.note) + '</p></article>';
+        }).join('') + '</div>';
+      } else {
+        h += '<p class="correction-empty">No correction notes have been added.</p>';
+      }
+      if (can('correct')) {
+        h += '<div class="correction-form"><label for="correctionNote">Add a correction note' +
+          '<textarea id="correctionNote" rows="3" maxlength="2000" placeholder="Describe the mistake and clarify the correct details."></textarea></label>' +
+          '<div class="err" id="correctionErr"></div><button class="primary" id="saveCorrection">Add note</button></div>';
+      }
+      h += '</section>';
+    }
     if (can('edit')) h += '<div class="record-actions"><button id="eBtn">Edit details</button><button id="dBtn" class="danger-button">Delete record</button></div><div id="eBox"></div>';
     $('sheet').innerHTML = h; $('modal').classList.add('show');
     hydrate($('sheet'));
     $('xClose').onclick = closeModal;
     if (can('edit')) { $('eBtn').onclick = function () { editForm(r); }; $('dBtn').onclick = function () { delAsk(r); }; }
     if (showRet) { bindPhoto($('pRet'), 'ret', 1000); $('rSave').onclick = function () { saveReturn(r); }; }
+    if (can('correct')) {
+      $('saveCorrection').onclick = function () {
+        var note = $('correctionNote').value.trim();
+        if (!note || note.length > 2000) {
+          $('correctionErr').textContent = 'Enter a correction note of no more than 2000 characters.';
+          return;
+        }
+        $('saveCorrection').disabled = true;
+        API.addCorrection(r.id, note).then(function () {
+          closeModal();
+          showToast('Correction note added to the record.');
+        }).catch(function (e) {
+          $('correctionErr').textContent = (e && e.message) || 'Could not add the correction note.';
+          $('saveCorrection').disabled = false;
+        });
+      };
+    }
   }
 
   function editForm(r) {
@@ -389,7 +432,6 @@
       $('expRet').value = $('expRet').value || addDays(today(), LATE_DAYS);
       toggleExp();
     }
-    if (v === 'users') loadUsers();
   }
   function setDirection(direction) {
     var changed = $('direction').value !== direction;
@@ -442,65 +484,6 @@
       ? 'No employee accounts exist yet. Set up the first administrator account.'
       : 'Sign in with your employee ID and password.';
     $('lErr').textContent = message || '';
-  }
-
-  function loadUsers() {
-    var g = $('usersGrid');
-    g.innerHTML = '<div class="empty">Loading accounts…</div>';
-    API.listUsers().then(function (users) {
-      if (!users.length) {
-        g.innerHTML = '<div class="empty">No employee accounts found.</div>';
-        return;
-      }
-      g.innerHTML = users.map(function (account) {
-        var isSelf = account.employeeId === user.employeeId;
-        var active = !!account.active;
-        return '<article class="panel user-row" data-employee-id="' + esc(account.employeeId) + '">' +
-          '<div class="user-row-identity"><b>' + esc(account.employeeId) + '</b><span>' + esc(account.name) + '</span>' +
-          '<small>' + (active ? 'Active account' : 'Deactivated') + (isSelf ? ' · You' : '') + '</small></div>' +
-          '<label>Role<select class="user-role">' +
-          ['security', 'manager', 'admin'].map(function (role) {
-            return '<option value="' + role + '"' + (account.role === role ? ' selected' : '') + '>' + role.charAt(0).toUpperCase() + role.slice(1) + '</option>';
-          }).join('') + '</select></label>' +
-          '<button class="user-action" data-action="save-role">Save role</button>' +
-          '<button class="user-action" data-action="toggle-active" data-active="' + active + '"' +
-          (isSelf && active ? ' disabled title="You cannot deactivate your own account."' : '') + '>' +
-          (active ? 'Deactivate' : 'Reactivate') + '</button>' +
-          '<label>New password<input class="user-password" type="password" autocomplete="new-password" minlength="12" placeholder="At least 12 characters"></label>' +
-          '<button class="user-action" data-action="reset-password"' + (isSelf ? ' disabled title="Ask another administrator to reset your password."' : '') + '>Set password</button>' +
-          '<div class="err user-row-error"></div></article>';
-      }).join('');
-    }).catch(function (e) {
-      g.innerHTML = '<div class="empty">' + esc((e && e.message) || 'Could not load employee accounts.') + '</div>';
-    });
-  }
-
-  function accountAction(button) {
-    var card = button.closest('.user-row');
-    var employeeId = card.getAttribute('data-employee-id');
-    var action = button.getAttribute('data-action');
-    var error = card.querySelector('.user-row-error');
-    var patch;
-    error.textContent = '';
-    if (action === 'save-role') patch = { role: card.querySelector('.user-role').value };
-    else if (action === 'toggle-active') patch = { active: button.getAttribute('data-active') !== 'true' };
-    else if (action === 'reset-password') {
-      var password = card.querySelector('.user-password').value;
-      if (password.length < 12 || password.length > 128) {
-        error.textContent = 'New password must be between 12 and 128 characters.';
-        return;
-      }
-      patch = { password: password };
-    }
-    if (!patch) return;
-    button.disabled = true;
-    API.updateUser(employeeId, patch).then(function () {
-      if (employeeId === user.employeeId && action === 'save-role') window.location.reload();
-      else loadUsers();
-    }).catch(function (e) {
-      error.textContent = (e && e.message) || 'Could not update this account.';
-      button.disabled = false;
-    });
   }
 
   $('loginForm').addEventListener('submit', function (e) {
@@ -556,8 +539,7 @@
       $('newEmployeeId').value = '';
       $('newUserName').value = '';
       $('newUserPassword').value = '';
-      loadUsers();
-        showToast('Employee account created.');
+      showToast('Employee account created.');
     }).catch(function (e) {
       $('usersErr').textContent = (e && e.message) || 'Could not create the account.';
     }).then(function () {
@@ -565,10 +547,32 @@
     });
   });
 
-  $('usersGrid').addEventListener('click', function (e) {
-    var button = e.target.closest('button[data-action]');
-    if (button && !button.disabled) accountAction(button);
+  $('resetPassword').addEventListener('click', function () {
+    $('resetErr').textContent = '';
+    var employeeId = $('resetEmployeeId').value.trim();
+    var password = $('resetUserPassword').value;
+    var resettingSelf = !!(user && employeeId.toUpperCase() === user.employeeId);
+    if (!employeeId || password.length < 12 || password.length > 128) {
+      $('resetErr').textContent = 'Enter an employee ID and a password between 12 and 128 characters.';
+      return;
+    }
+    $('resetPassword').disabled = true;
+    API.resetUserPassword(employeeId, password).then(function () {
+      $('resetEmployeeId').value = '';
+      $('resetUserPassword').value = '';
+      if (resettingSelf) {
+        showToast('Password reset. Signing you out; sign in with the new password.');
+        window.setTimeout(function () { window.location.reload(); }, 1200);
+        return;
+      }
+      showToast('Password reset. The employee must sign in again.');
+    }).catch(function (e) {
+      $('resetErr').textContent = (e && e.message) || 'Could not reset the password.';
+    }).then(function () {
+      $('resetPassword').disabled = false;
+    });
   });
+
   $('bOut').onclick = function () {
     if (unsub) unsub();
     API.signOut().catch(function (e) { alert((e && e.message) || 'Could not sign out.'); });

@@ -92,18 +92,6 @@ label { display: grid; gap: 7px; color: #465355; font-size: 13px; font-weight: 6
 .user-details small { margin-top: 2px; color: var(--mute); font-size: 10px; }
 .user-menu .theme-toggle { margin-left: 2px; }
 .user-create-form { max-width: 760px; }
-.user-list-heading { margin-top: 28px; }
-.user-list { display: grid; gap: 10px; }
-.user-row { display: grid; grid-template-columns: minmax(130px, 1fr) minmax(130px, .75fr) auto auto minmax(180px, 1fr) auto; align-items: end; gap: 10px; padding: 14px; }
-.user-row-identity { display: grid; gap: 3px; align-self: center; }
-.user-row-identity b { font-size: 12px; }
-.user-row-identity span { color: var(--ink-soft); font-size: 11px; }
-.user-row-identity small { color: var(--mute); font-size: 10px; }
-.user-row label { font-size: 10px; }
-.user-row input, .user-row select { min-height: 37px; padding: 7px 9px; font-size: 11px; }
-.user-action { min-height: 37px; padding: 0 10px; border: 1px solid var(--line); border-radius: 6px; background: #fff; color: var(--ink-soft); font-size: 10px; font-weight: 600; }
-.user-action:hover:not(:disabled) { border-color: #bbc6c3; color: var(--ink); }
-.user-row-error { grid-column: 1/-1; }
 .signout { margin-left: 8px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: #fff; color: #586466; font-size: 11px; font-weight: 600; }
 .signout:hover { border-color: #bbc6c3; color: var(--ink); }
 .page-section { flex: 1; padding: 29px 0 22px; }
@@ -245,6 +233,15 @@ label { display: grid; gap: 7px; color: #465355; font-size: 13px; font-weight: 6
 .return-form-heading b, .return-form-heading span { display: block; }
 .return-form-heading b { font: 700 12px Manrope, sans-serif; }
 .return-form-heading span { margin-top: 3px; color: var(--mute); font-size: 10px; }
+.correction-history { display: grid; gap: 10px; }
+.correction-history .stage-heading { margin-bottom: 0; }
+.correction-list { display: grid; gap: 8px; }
+.correction-entry { padding: 10px; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
+.correction-meta { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 10px; color: var(--mute); font-size: 10px; }
+.correction-meta b { color: var(--ink-soft); }
+.correction-entry p, .correction-empty { margin: 7px 0 0; color: var(--ink-soft); font-size: 11px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.correction-form { display: grid; gap: 8px; padding-top: 10px; border-top: 1px solid var(--line); }
+.correction-form label { font-size: 11px; }
 .record-actions { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 2px; }
 .record-actions button { min-height: 36px; padding: 0 12px; border: 1px solid var(--line); border-radius: 6px; background: #fff; color: var(--ink-soft); font-size: 11px; font-weight: 600; }
 .record-actions .danger-button { border-color: #f0d7d1; color: var(--red); }
@@ -304,7 +301,7 @@ dt { color: var(--mute); } dd { margin: 0; color: var(--ink-soft); }
 :root[data-theme="dark"] .sheet .imgs img { border-color: var(--line); background: #253231; }
 :root[data-theme="dark"] .record-stage { border-color: var(--line); background: #172222; }
 :root[data-theme="dark"] .evidence-card, :root[data-theme="dark"] .record-fact,
-:root[data-theme="dark"] .return-form-wrap { border-color: var(--line); background: var(--paper); }
+:root[data-theme="dark"] .return-form-wrap, :root[data-theme="dark"] .correction-entry { border-color: var(--line); background: var(--paper); }
 :root[data-theme="dark"] .evidence-preview { background: #253231; }
 :root[data-theme="dark"] .evidence-download { color: #e3b448; }
 :root[data-theme="dark"] .record-fact > b { color: var(--ink); }
@@ -382,7 +379,6 @@ dt { color: var(--mute); } dd { margin: 0; color: var(--ink-soft); }
   .grid { grid-template-columns: 1fr; gap: 10px; }
   .thumbs div { aspect-ratio: 16/8; }
   .entry-layout { grid-template-columns: 1fr; }
-  .user-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .form { gap: 13px; padding: 14px; }
   .form .two:not(.photo-fields) { grid-template-columns: 1fr; }
   .form .photo-fields { grid-template-columns: 1fr 1fr; }
