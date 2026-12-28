@@ -18,6 +18,7 @@ const ENTRY_COLUMNS = {
   approvedBy: 'approved_by',
   recordedBy: 'recorded_by',
   projectName: 'project_name',
+  receivedFrom: 'received_from',
   dateOut: 'date_out',
   expectedReturn: 'expected_return',
   notes: 'notes',
@@ -184,7 +185,7 @@ async function enforceLoginRateLimit(request, env) {
 }
 
 async function login(request, env) {
-  assertSameOrigin(request);
+  assertSameOrigin(request, env);
   const clientIp = await enforceLoginRateLimit(request, env);
   const data = await readJson(request);
   const employeeId = normalizeEmployeeId(data.employeeId);
@@ -220,7 +221,7 @@ async function login(request, env) {
 }
 
 async function bootstrapAdmin(request, env) {
-  assertSameOrigin(request);
+  assertSameOrigin(request, env);
   if (!env.BOOTSTRAP_TOKEN) fail(503, 'Initial administrator setup is not configured.');
   const data = await readJson(request);
   if (!constantTimeEqual(String(data.bootstrapToken || ''), env.BOOTSTRAP_TOKEN)) {
@@ -242,7 +243,7 @@ async function bootstrapAdmin(request, env) {
 }
 
 async function logout(request, env) {
-  assertSameOrigin(request);
+  assertSameOrigin(request, env);
   const token = sessionToken(request);
   if (token) {
     await env.DB.prepare('DELETE FROM user_sessions WHERE token_hash = ?').bind(await sha256Hex(token)).run();
@@ -261,7 +262,7 @@ async function listUsers(env) {
 }
 
 async function createUser(request, env) {
-  assertSameOrigin(request);
+  assertSameOrigin(request, env);
   const data = await readJson(request);
   const employeeId = normalizeEmployeeId(data.employeeId);
   const name = requiredText(data.name, 'Full name', 200);
@@ -280,7 +281,7 @@ async function createUser(request, env) {
 }
 
 async function updateUser(request, env, user, rawEmployeeId) {
-  assertSameOrigin(request);
+  assertSameOrigin(request, env);
   const employeeId = normalizeEmployeeId(rawEmployeeId);
   const data = await readJson(request);
   const keys = Object.keys(data);
@@ -323,9 +324,10 @@ async function updateUser(request, env, user, rawEmployeeId) {
   return new Response(null, { status: 204 });
 }
 
-function assertSameOrigin(request) {
+function assertSameOrigin(request, env) {
   const origin = request.headers.get('Origin');
-  if (!origin || origin !== new URL(request.url).origin) {
+  const requestOrigin = new URL(request.url).origin;
+  if (!origin || (origin !== requestOrigin && origin !== env.APP_ORIGIN)) {
     fail(403, 'Cross-origin changes are not allowed.');
   }
 }
@@ -361,15 +363,17 @@ function requirePhotoId(value, label) {
 function recordFromRow(row) {
   return {
     id: row.id,
+    direction: row.direction || 'out',
     kind: row.kind,
     item: row.item,
     takenBy: row.takenBy,
     approvedBy: row.approvedBy,
     recordedBy: row.recordedBy || '',
     projectName: row.projectName || '',
+    receivedFrom: row.receivedFrom || '',
     dateOut: row.dateOut,
     expectedReturn: row.expectedReturn || '',
-    gateImg: row.gateImg,
+    documentImg: row.documentImg,
     itemImg: row.itemImg,
     notes: row.notes || '',
     loggedBy: row.loggedBy,
@@ -393,8 +397,8 @@ async function readJson(request) {
 
 async function listEntries(env) {
   const result = await env.DB.prepare(
-    'SELECT id, kind, item, taken_by AS takenBy, approved_by AS approvedBy, project_name AS projectName, date_out AS dateOut, ' +
-    'expected_return AS expectedReturn, gate_img AS gateImg, item_img AS itemImg, notes, logged_by AS loggedBy, recorded_by AS recordedBy, ' +
+    'SELECT id, direction, kind, item, taken_by AS takenBy, approved_by AS approvedBy, project_name AS projectName, received_from AS receivedFrom, date_out AS dateOut, ' +
+    'expected_return AS expectedReturn, gate_img AS documentImg, item_img AS itemImg, notes, logged_by AS loggedBy, recorded_by AS recordedBy, ' +
     'created_at AS createdAt, returned_on AS returnedOn, received_by AS receivedBy, returned_img AS returnedImg ' +
     'FROM gate_entries ORDER BY date_out DESC, created_at DESC'
   ).all();
@@ -402,38 +406,42 @@ async function listEntries(env) {
 }
 
 async function createEntry(request, env, user) {
-  assertSameOrigin(request);
+  assertSameOrigin(request, env);
   const data = await readJson(request);
-  if (data.kind !== 'sample' && data.kind !== 'site') fail(400, 'Choose a valid movement type.');
+  const direction = data.direction;
+  if (direction !== 'in' && direction !== 'out') fail(400, 'Choose whether the item is coming in or going out.');
+  if (direction === 'out' && data.kind !== 'sample' && data.kind !== 'site') fail(400, 'Choose a valid movement type.');
   const item = requiredText(data.item, 'Item description', 500);
-  const takenBy = requiredText(data.takenBy, 'Taken out by', 200);
-  const approvedBy = requiredText(data.approvedBy, 'Approved by', 200);
   const recordedBy = requiredText(data.recordedBy, 'Security officer recording this', 200);
   const projectName = optionalText(data.projectName, 'Project name', 200);
-  if (!isDate(data.dateOut)) fail(400, 'Enter a valid date taken out.');
-  const expectedReturn = data.kind === 'sample' ? data.expectedReturn : '';
-  if (data.kind === 'sample') {
+  const kind = direction === 'in' ? 'site' : data.kind;
+  const takenBy = direction === 'in' ? '' : requiredText(data.takenBy, 'Taken out by', 200);
+  const approvedBy = direction === 'in' ? '' : requiredText(data.approvedBy, 'Approved by', 200);
+  const receivedFrom = direction === 'in' ? optionalText(data.receivedFrom, 'Received from', 200) : '';
+  if (!isDate(data.dateOut)) fail(400, direction === 'in' ? 'Enter a valid date received.' : 'Enter a valid date taken out.');
+  const expectedReturn = direction === 'out' && kind === 'sample' ? data.expectedReturn : '';
+  if (direction === 'out' && kind === 'sample') {
     if (!isDate(expectedReturn)) fail(400, 'Enter a valid expected return date.');
     if (expectedReturn < data.dateOut) fail(400, 'The expected return date cannot be before the date taken out.');
   }
-  const gateImg = requirePhotoId(data.gateImg, 'Gate pass');
+  const documentImg = requirePhotoId(data.documentImg, direction === 'in' ? 'Waybill/invoice' : 'Gate pass');
   const itemImg = requirePhotoId(data.itemImg, 'Item');
   const uploadedPhotos = await Promise.all([
-    env.PHOTOS.head(PHOTO_PREFIX + gateImg),
+    env.PHOTOS.head(PHOTO_PREFIX + documentImg),
     env.PHOTOS.head(PHOTO_PREFIX + itemImg)
   ]);
   if (!uploadedPhotos[0] || !uploadedPhotos[1]) fail(400, 'Upload both required photos before saving the entry.');
   const notes = optionalText(data.notes, 'Notes', 4000);
   const id = crypto.randomUUID();
   await env.DB.prepare(
-    'INSERT INTO gate_entries (id, kind, item, taken_by, approved_by, recorded_by, project_name, date_out, expected_return, gate_img, item_img, notes, logged_by, created_at) ' +
-    'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
-  ).bind(id, data.kind, item, takenBy, approvedBy, recordedBy, projectName, data.dateOut, expectedReturn || null, gateImg, itemImg, notes, user.employeeId, Date.now()).run();
+    'INSERT INTO gate_entries (id, direction, kind, item, taken_by, approved_by, recorded_by, project_name, received_from, date_out, expected_return, gate_img, item_img, notes, logged_by, created_at) ' +
+    'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+  ).bind(id, direction, kind, item, takenBy, approvedBy, recordedBy, projectName, receivedFrom, data.dateOut, expectedReturn || null, documentImg, itemImg, notes, user.employeeId, Date.now()).run();
   return json({ id: id }, 201);
 }
 
 async function updateEntry(request, env, user, id) {
-  assertSameOrigin(request);
+  assertSameOrigin(request, env);
   if (user.role !== 'security' && user.role !== 'admin') fail(403, 'Your role cannot update entries.');
   const data = await readJson(request);
   const keys = Object.keys(data);
@@ -465,6 +473,7 @@ async function updateEntry(request, env, user, id) {
     else if (key === 'approvedBy') normalized[key] = requiredText(data[key], 'Approved by', 200);
     else if (key === 'recordedBy') normalized[key] = requiredText(data[key], 'Security officer recording this', 200);
     else if (key === 'projectName') normalized[key] = optionalText(data[key], 'Project name', 200);
+    else if (key === 'receivedFrom') normalized[key] = optionalText(data[key], 'Received from', 200);
     else if (key === 'dateOut') {
       if (!isDate(data[key])) fail(400, 'Enter a valid date taken out.');
       normalized[key] = data[key];
@@ -527,7 +536,7 @@ async function deleteEntry(env, id) {
 }
 
 async function uploadPhoto(request, env) {
-  assertSameOrigin(request);
+  assertSameOrigin(request, env);
   let form;
   try {
     form = await request.formData();
@@ -597,14 +606,14 @@ async function handleApi(request, env) {
     return json({ entries: entries });
   }
   if (parts.length === 2 && parts[1] === 'entries' && request.method === 'POST') {
-    if (user.role !== 'security' && user.role !== 'admin') fail(403, 'Your role cannot log items out.');
+    if (user.role !== 'security' && user.role !== 'admin') fail(403, 'Your role cannot record item movements.');
     return createEntry(request, env, user);
   }
   if (parts.length === 3 && parts[1] === 'entries') {
     const id = decodeURIComponent(parts[2]);
     if (request.method === 'PATCH') return updateEntry(request, env, user, id);
     if (request.method === 'DELETE') {
-      assertSameOrigin(request);
+      assertSameOrigin(request, env);
       if (user.role !== 'admin') fail(403, 'Only an administrator can delete entries.');
       return deleteEntry(env, id);
     }

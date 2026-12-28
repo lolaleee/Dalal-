@@ -3,6 +3,9 @@
   "name": "dalal-steel-in-out",
   "main": "./worker.js",
   "compatibility_date": "2026-12-18",
+  "vars": {
+    "APP_ORIGIN": "https://dalal-in-out.vercel.app"
+  },
   "assets": {
     "directory": "../",
     "binding": "ASSETS",

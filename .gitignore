@@ -1,6 +1,8 @@
 node_modules/
 clean/
 .wrangler/
+.vercel/
 .dev.vars*
 .env*
 *.log
+.vercel

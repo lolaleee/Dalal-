@@ -2,9 +2,13 @@ node_modules/
 clean/
 cloudflare/
 .wrangler/
+.vercel/
 .git/
+.gitignore
+.vercelignore
 .dev.vars*
 .env*
 package.json
 package-lock.json
+vercel.json
 *.md

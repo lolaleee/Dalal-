@@ -1,6 +1,6 @@
 (function () {
   var LATE_DAYS = (window.APP_CONFIG && window.APP_CONFIG.lateDays) || 7;
-  var rows = [], filter = 'all', user = null, unsub = null;
+  var rows = [], filter = 'all', user = null, unsub = null, savingMovement = false, toastTimer = null;
   var photos = { gate: null, item: null, ret: null };
   var $ = function (id) { return document.getElementById(id); };
 
@@ -12,6 +12,21 @@
   function can(a) { return !!(user && PERMS[user.role] && PERMS[user.role][a]); }
 
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function setTheme(mode, persist) {
+    document.documentElement.setAttribute('data-theme', mode);
+    document.querySelectorAll('.theme-toggle').forEach(function (button) {
+      var nextMode = mode === 'dark' ? 'light' : 'dark';
+      var label = 'Switch to ' + nextMode + ' mode';
+      button.setAttribute('aria-label', label);
+      button.title = label;
+      button.querySelector('.theme-icon').textContent = mode === 'dark' ? '☀' : '☾';
+      button.querySelector('.theme-text').textContent = mode === 'dark' ? 'Light mode' : 'Dark mode';
+    });
+    if (persist) localStorage.setItem('dalal-theme', mode);
+  }
+  function initializeTheme() {
+    setTheme(localStorage.getItem('dalal-theme') === 'dark' ? 'dark' : 'light', false);
+  }
   function pad(n) { return String(n).padStart(2, '0'); }
   function ymd(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
   function today() { return ymd(new Date()); }
@@ -23,6 +38,7 @@
     return +p[2] + ' ' + m[+p[1] - 1] + ' ' + p[0];
   }
   function status(r) {
+    if (r.direction === 'in') return { k: 'in', t: 'Received', c: 'p-in' };
     if (r.kind === 'site') return r.returnedOn ? { k: 'back', t: 'Returned', c: 'p-ok' } : { k: 'site', t: 'No return expected', c: 'p-na' };
     if (r.returnedOn) return { k: 'back', t: 'Returned ' + fmt(r.returnedOn), c: 'p-ok' };
     var due = r.expectedReturn || addDays(r.dateOut, LATE_DAYS);
@@ -59,37 +75,70 @@
     return '<div class="record-fact"><span>' + esc(label) + '</span><b>' + esc(value || '-') + '</b></div>';
   }
 
+  function updateProjectFilter() {
+    var select = $('projectFilter');
+    var selected = select.value;
+    var projects = Array.from(new Set(rows.map(function (r) { return r.projectName; }).filter(Boolean)))
+      .sort(function (a, b) { return a.localeCompare(b); });
+    select.innerHTML = '<option value="">All projects</option>' + projects.map(function (project) {
+      return '<option value="' + esc(project) + '">' + esc(project) + '</option>';
+    }).join('');
+    if (projects.indexOf(selected) >= 0) select.value = selected;
+  }
+
   function render() {
+    updateProjectFilter();
     var q = $('q').value.trim().toLowerCase();
+    var direction = $('directionFilter').value;
+    var project = $('projectFilter').value;
+    var dateFrom = $('dateFrom').value;
+    var dateTo = $('dateTo').value;
     var list = rows.slice().sort(function (a, b) { return (b.dateOut || '').localeCompare(a.dateOut || '') || (b.createdAt || 0) - (a.createdAt || 0); });
     var out = rows.filter(function (r) { return r.kind === 'sample' && !r.returnedOn; });
     $('sAll').textContent = rows.length;
+    $('sIn').textContent = rows.filter(function (r) { return r.direction === 'in'; }).length;
     $('sOut').textContent = out.length;
     $('sLate').textContent = out.filter(function (r) { return status(r).k === 'late'; }).length;
     $('sBack').textContent = rows.filter(function (r) { return r.returnedOn; }).length;
     list = list.filter(function (r) {
       var s = status(r).k;
-      if (filter === 'out' && !(r.kind === 'sample' && !r.returnedOn)) return false;
-      if (filter !== 'all' && filter !== 'out' && s !== filter) return false;
-      if (q && [r.item, r.projectName, r.takenBy, r.approvedBy, r.recordedBy, r.loggedBy, r.notes].join(' ').toLowerCase().indexOf(q) < 0) return false;
+      var movementDirection = r.direction || 'out';
+      if (direction !== 'all' && movementDirection !== direction) return false;
+      if (filter === 'still-out' && !(movementDirection === 'out' && r.kind === 'sample' && !r.returnedOn)) return false;
+      if (filter !== 'all' && filter !== 'still-out' && s !== filter) return false;
+      if (project && r.projectName !== project) return false;
+      if (dateFrom && r.dateOut < dateFrom) return false;
+      if (dateTo && r.dateOut > dateTo) return false;
+      if (q && [r.item, r.projectName, r.receivedFrom, r.takenBy, r.approvedBy, r.recordedBy, r.loggedBy, r.notes].join(' ').toLowerCase().indexOf(q) < 0) return false;
       return true;
     });
     var g = $('grid');
+    if (dateFrom && dateTo && dateFrom > dateTo) {
+      g.innerHTML = '<div class="empty">The start date must be on or before the end date.</div>';
+      return;
+    }
     if (!list.length) {
-      g.innerHTML = '<div class="empty">' + (rows.length ? 'Nothing matches this filter.' : (can('log') ? 'No entries yet. Tap "Log item out" to add the first one.' : 'No entries yet.')) + '</div>';
+      g.innerHTML = '<div class="empty">' + (rows.length ? 'Nothing matches these filters.' : (can('log') ? 'No entries yet. Tap "Log item in" or "Log item out" to add the first one.' : 'No entries yet.')) + '</div>';
       return;
     }
     g.innerHTML = list.map(function (r) {
       var s = status(r);
+      var incoming = r.direction === 'in';
+      var documentLabel = incoming ? 'Waybill / invoice' : 'Gate pass';
       return '<article class="card' + (s.k === 'late' ? ' overdue' : '') + '" data-id="' + esc(r.id) + '" role="button" tabindex="0" aria-label="View record: ' + esc(r.item || 'item') + '">' +
         '<div class="thumbs"><div>' + (r.itemImg ? '<img loading="lazy" data-pid="' + esc(r.itemImg) + '" alt="Photo of item">' : '') + '<small>Item</small></div>' +
-        '<div>' + (r.gateImg ? '<img loading="lazy" data-pid="' + esc(r.gateImg) + '" alt="Gate pass photo">' : '') + '<small>Gate pass</small></div></div>' +
+        '<div>' + (r.documentImg ? '<img loading="lazy" data-pid="' + esc(r.documentImg) + '" alt="' + esc(documentLabel) + ' photo">' : '') + '<small>' + esc(documentLabel) + '</small></div></div>' +
         '<div class="cb"><div><span class="pill ' + s.c + '">' + esc(s.t) + '</span></div><h3>' + esc(r.item || '(no description)') + '</h3>' +
         (r.projectName ? '<div class="meta">Project: <b>' + esc(r.projectName) + '</b></div>' : '') +
-        '<div class="meta">Taken by <b>' + esc(r.takenBy) + '</b></div>' +
-        '<div class="meta">Gate pass signed / authorized by ' + esc(r.approvedBy) + '</div>' +
-        '<div class="meta">Recorded by security: ' + esc(r.recordedBy || r.loggedBy) + '</div>' +
-        '<div class="meta">Out ' + fmt(r.dateOut) + '</div></div></article>';
+        (incoming
+          ? (r.receivedFrom ? '<div class="meta">Received from <b>' + esc(r.receivedFrom) + '</b></div>' : '') +
+            '<div class="meta">Recorded by security: ' + esc(r.recordedBy || r.loggedBy) + '</div>' +
+            '<div class="meta">Received ' + fmt(r.dateOut) + '</div>'
+          : '<div class="meta">Taken by <b>' + esc(r.takenBy) + '</b></div>' +
+            '<div class="meta">Gate pass signed / authorized by ' + esc(r.approvedBy) + '</div>' +
+            '<div class="meta">Recorded by security: ' + esc(r.recordedBy || r.loggedBy) + '</div>' +
+            '<div class="meta">Out ' + fmt(r.dateOut) + '</div>') +
+        '</div></article>';
     }).join('');
     hydrate(g);
   }
@@ -97,39 +146,51 @@
   function openModal(id) {
     var r = rows.filter(function (x) { return x.id === id; })[0]; if (!r) return;
     var s = status(r);
+    var incoming = r.direction === 'in';
+    var documentLabel = incoming ? 'Waybill / invoice' : 'Gate pass';
     var h = '<div class="record-modal-head"><div class="record-title"><span class="eyebrow">MOVEMENT RECORD</span>' +
       '<h2>' + esc(r.item || '(no description)') + '</h2><span class="pill ' + s.c + '">' + esc(s.t) + '</span></div>' +
       '<button id="xClose" class="modal-close">Close <span aria-hidden="true">×</span></button></div>';
     h += '<div class="record-timeline"><section class="record-stage"><div class="stage-heading">' +
-      '<span class="stage-number">01</span><div><h3>Item taken out</h3><p>' + fmt(r.dateOut) + ' · ' + (r.kind === 'sample' ? 'Sample' : 'Site material') + '</p></div></div>' +
+      '<span class="stage-number">01</span><div><h3>' + (incoming ? 'Item received' : 'Item taken out') + '</h3><p>' + fmt(r.dateOut) + ' · ' +
+      (incoming ? 'Inbound delivery' : (r.kind === 'sample' ? 'Sample' : 'Site material')) + '</p></div></div>' +
       '<div class="evidence-grid">' + evidenceCard('Item photo', r.itemImg, r, 'item', r.dateOut) +
-      evidenceCard('Gate pass', r.gateImg, r, 'gate-pass', r.dateOut) + '</div>' +
-      '<div class="record-facts">' + recordFact('Taken out by', r.takenBy) +
-      recordFact('Gate pass signed / authorized by', r.approvedBy) +
-      recordFact('Security officer recording this', r.recordedBy) +
-      (r.projectName ? recordFact('Project', r.projectName) : '') +
-      (r.expectedReturn ? recordFact('Expected back', fmt(r.expectedReturn)) : '') +
-      recordFact('Recorder account', r.loggedBy) +
-      (r.notes ? recordFact('Notes', r.notes) : '') + '</div></section>';
-
-    h += '<section class="record-stage return-stage' + (r.returnedOn ? ' is-returned' : '') + '">' +
-      '<div class="stage-heading"><span class="stage-number">' + (r.returnedOn ? '02' : '↳') + '</span><div>' +
-      '<h3>' + (r.returnedOn ? 'Returned to site' : (r.kind === 'sample' ? 'Return record' : 'Return status')) + '</h3>' +
-      '<p>' + (r.returnedOn ? fmt(r.returnedOn) + ' · Return attached to this movement' :
-        (r.kind === 'sample' ? 'Return evidence will be added to this record' : 'No return expected')) + '</p></div></div>';
-    if (r.returnedOn) {
-      h += '<div class="evidence-grid return-evidence">' +
-        evidenceCard('Returned item photo', r.returnedImg, r, 'returned-item', r.returnedOn) + '</div>' +
-        '<div class="record-facts return-facts">' + recordFact('Received by', r.receivedBy) +
-        recordFact('Date returned', fmt(r.returnedOn)) + '</div>';
-    } else if (r.kind === 'sample') {
-      h += '<div class="awaiting-return"><span class="awaiting-icon">↗</span><div><b>Awaiting return</b>' +
-        '<span>When the sample comes back, security can add the return date and photo here.</span></div></div>';
+      evidenceCard(documentLabel, r.documentImg, r, incoming ? 'waybill-invoice' : 'gate-pass', r.dateOut) + '</div>';
+    if (incoming) {
+      h += '<div class="record-facts">' +
+        (r.receivedFrom ? recordFact('Received from', r.receivedFrom) : '') +
+        recordFact('Security officer recording this', r.recordedBy) +
+        (r.projectName ? recordFact('Project', r.projectName) : '') +
+        recordFact('Recorder account', r.loggedBy) +
+        (r.notes ? recordFact('Notes', r.notes) : '') + '</div></section></div>';
     } else {
-      h += '<div class="no-return-note">This movement was logged as site material with no return expected.</div>';
+      h += '<div class="record-facts">' + recordFact('Taken out by', r.takenBy) +
+        recordFact('Gate pass signed / authorized by', r.approvedBy) +
+        recordFact('Security officer recording this', r.recordedBy) +
+        (r.projectName ? recordFact('Project', r.projectName) : '') +
+        (r.expectedReturn ? recordFact('Expected back', fmt(r.expectedReturn)) : '') +
+        recordFact('Recorder account', r.loggedBy) +
+        (r.notes ? recordFact('Notes', r.notes) : '') + '</div></section>';
+      h += '<section class="record-stage return-stage' + (r.returnedOn ? ' is-returned' : '') + '">' +
+        '<div class="stage-heading"><span class="stage-number">' + (r.returnedOn ? '02' : '↳') + '</span><div>' +
+        '<h3>' + (r.returnedOn ? 'Returned to site' : (r.kind === 'sample' ? 'Return record' : 'Return status')) + '</h3>' +
+        '<p>' + (r.returnedOn ? fmt(r.returnedOn) + ' · Return attached to this movement' :
+          (r.kind === 'sample' ? 'Return evidence will be added to this record' : 'No return expected')) + '</p></div></div>';
+      if (r.returnedOn) {
+        h += '<div class="evidence-grid return-evidence">' +
+          evidenceCard('Returned item photo', r.returnedImg, r, 'returned-item', r.returnedOn) + '</div>' +
+          '<div class="record-facts return-facts">' + recordFact('Received by', r.receivedBy) +
+          recordFact('Date returned', fmt(r.returnedOn)) + '</div>';
+      } else if (r.kind === 'sample') {
+        h += '<div class="awaiting-return"><span class="awaiting-icon">↗</span><div><b>Awaiting return</b>' +
+          '<span>When the sample comes back, security can add the return date and photo here.</span></div></div>';
+      } else {
+        h += '<div class="no-return-note">This movement was logged as site material with no return expected.</div>';
+      }
+      h += '</section></div>';
     }
 
-    var showRet = r.kind === 'sample' && !r.returnedOn && can('ret');
+    var showRet = !incoming && r.kind === 'sample' && !r.returnedOn && can('ret');
     if (showRet) {
       h += '<div class="return-form-wrap"><div class="return-form-heading"><b>Record the sample return</b>' +
         '<span>The return will stay linked to this original movement.</span></div>' +
@@ -151,22 +212,33 @@
 
   function editForm(r) {
     var b = $('eBox');
+    var incoming = r.direction === 'in';
     b.innerHTML = '<div class="panel form" style="max-width:none;margin-top:8px"><b>Edit details</b>' +
       '<label>Item <input id="eItem" value="' + esc(r.item) + '"></label>' +
       '<label>Project name <span class="optional">(optional)</span><input id="eProject" maxlength="200" value="' + esc(r.projectName) + '"></label>' +
-      '<div class="two"><label>Taken out by <input id="eTaken" value="' + esc(r.takenBy) + '"></label><label>Gate pass signed / authorized by <input id="eAppr" value="' + esc(r.approvedBy) + '"></label></div>' +
+      (incoming
+        ? '<label>Received from <span class="optional">(optional)</span><input id="eReceivedFrom" value="' + esc(r.receivedFrom) + '"></label>'
+        : '<div class="two"><label>Taken out by <input id="eTaken" value="' + esc(r.takenBy) + '"></label><label>Gate pass signed / authorized by <input id="eAppr" value="' + esc(r.approvedBy) + '"></label></div>') +
       '<label>Security officer recording this <input id="eRecordedBy" value="' + esc(r.recordedBy) + '"></label>' +
-      '<div class="two"><label>Date out <input type="date" id="eDate" value="' + esc(r.dateOut) + '"></label>' +
+      '<div class="two"><label>' + (incoming ? 'Date received' : 'Date out') + ' <input type="date" id="eDate" value="' + esc(r.dateOut) + '"></label>' +
       (r.kind === 'sample' ? '<label>Return by <input type="date" id="eExp" value="' + esc(r.expectedReturn || '') + '"></label>' : '') + '</div>' +
       '<label>Notes <textarea id="eNotes" rows="2">' + esc(r.notes) + '</textarea></label><div class="err" id="eErr"></div>' +
       '<div class="row"><button class="primary" id="eSave">Save changes</button><button id="eCancel">Cancel</button></div></div>';
     $('eCancel').onclick = function () { b.innerHTML = ''; };
     $('eSave').onclick = function () {
-      var u = { item: $('eItem').value.trim(), takenBy: $('eTaken').value.trim(), approvedBy: $('eAppr').value.trim(), dateOut: $('eDate').value, notes: $('eNotes').value.trim() };
+      var u = { item: $('eItem').value.trim(), dateOut: $('eDate').value, notes: $('eNotes').value.trim() };
       u.projectName = $('eProject').value.trim();
+      if (incoming) u.receivedFrom = $('eReceivedFrom').value.trim();
+      else {
+        u.takenBy = $('eTaken').value.trim();
+        u.approvedBy = $('eAppr').value.trim();
+      }
       if ($('eRecordedBy').value.trim()) u.recordedBy = $('eRecordedBy').value.trim();
       if (r.kind === 'sample') u.expectedReturn = $('eExp').value;
-      if (!u.item || !u.takenBy || !u.approvedBy || !u.dateOut) { $('eErr').textContent = 'Item, both names and date out are required.'; return; }
+      if (!u.item || !u.dateOut || (!incoming && (!u.takenBy || !u.approvedBy))) {
+        $('eErr').textContent = incoming ? 'Item and received date are required.' : 'Item, both names and date out are required.';
+        return;
+      }
       $('eSave').disabled = true;
       API.update(r.id, u).then(closeModal).catch(function (e) { $('eErr').textContent = (e && e.message) || 'Could not save changes.'; $('eSave').disabled = false; });
     };
@@ -189,6 +261,14 @@
   function closeModal() { $('modal').classList.remove('show'); photos.ret = null; }
   $('modal').addEventListener('click', function (e) { if (e.target === $('modal')) closeModal(); });
 
+  function showToast(message) {
+    var toast = $('toast');
+    window.clearTimeout(toastTimer);
+    toast.textContent = message;
+    toast.classList.add('show');
+    toastTimer = window.setTimeout(function () { toast.classList.remove('show'); }, 3500);
+  }
+
   function shrink(file, max) {
     return new Promise(function (res, rej) {
       var u = URL.createObjectURL(file), im = new Image();
@@ -206,42 +286,76 @@
     var inp = box.querySelector('input');
     inp.addEventListener('change', function () {
       var f = inp.files && inp.files[0]; if (!f) return;
+      var hint = box.querySelector('.photo-hint');
+      if (hint) hint.textContent = 'Preparing photo…';
       shrink(f, max).then(function (b) {
         photos[key] = b;
         var old = box.querySelector('img'); if (old) old.remove();
         var im = document.createElement('img'); im.src = URL.createObjectURL(b); box.insertBefore(im, box.firstChild);
         var sp = box.querySelector('.photo-hint') || box.querySelector('span:not(.photo-plus)');
         if (sp) sp.textContent = 'Tap to retake';
-      }).catch(function (e) { alert(e.message); });
+      }).catch(function (e) {
+        if (hint) hint.textContent = 'Take or choose a photo';
+        alert(e.message);
+      });
     });
   }
 
+  function resetPhoto(boxId, key) {
+    var box = $(boxId);
+    photos[key] = null;
+    var image = box.querySelector('img');
+    var input = box.querySelector('input');
+    var hint = box.querySelector('.photo-hint');
+    if (image) image.remove();
+    if (input) input.value = '';
+    if (hint) hint.textContent = 'Take or choose a photo';
+  }
+
   function saveNew() {
+    if (savingMovement) return;
+    var direction = $('direction').value;
+    var incoming = direction === 'in';
     var v = {
-      kind: $('kind').value, item: $('item').value.trim(), projectName: $('projectName').value.trim(), takenBy: $('takenBy').value.trim(), approvedBy: $('approvedBy').value.trim(),
+      direction: direction, kind: incoming ? 'site' : $('kind').value,
+      item: $('item').value.trim(), projectName: $('projectName').value.trim(),
+      receivedFrom: incoming ? $('receivedFrom').value.trim() : '',
+      takenBy: incoming ? '' : $('takenBy').value.trim(), approvedBy: incoming ? '' : $('approvedBy').value.trim(),
       dateOut: $('dateOut').value, recordedBy: $('recordedBy').value.trim(), notes: $('notes').value.trim(),
-      expectedReturn: $('kind').value === 'sample' ? $('expRet').value : ''
+      expectedReturn: !incoming && $('kind').value === 'sample' ? $('expRet').value : ''
     };
     var err = $('err'); err.textContent = '';
-    if (!v.item || !v.takenBy || !v.approvedBy || !v.recordedBy || !v.dateOut) { err.textContent = 'Fill in the item, who took it, the gate-pass signer/authorizer, security officer and date.'; return; }
-    if (v.kind === 'sample' && !v.expectedReturn) { err.textContent = 'Set the expected return date for this sample.'; return; }
-    if (v.kind === 'sample' && v.expectedReturn < v.dateOut) { err.textContent = 'The expected return date cannot be before the date taken out.'; return; }
-    if (!photos.gate || !photos.item) { err.textContent = 'Add both photos: the gate pass and the item.'; return; }
-    var btn = $('save'); btn.disabled = true; btn.textContent = 'Saving';
+    if (!v.item || !v.recordedBy || !v.dateOut || (!incoming && (!v.takenBy || !v.approvedBy))) {
+      err.textContent = incoming
+        ? 'Fill in the item, security officer recording it and date received.'
+        : 'Fill in the item, who took it, the gate-pass signer/authorizer, security officer and date.';
+      return;
+    }
+    if (!incoming && v.kind === 'sample' && !v.expectedReturn) { err.textContent = 'Set the expected return date for this sample.'; return; }
+    if (!incoming && v.kind === 'sample' && v.expectedReturn < v.dateOut) { err.textContent = 'The expected return date cannot be before the date taken out.'; return; }
+    if (!photos.gate || !photos.item) {
+      err.textContent = incoming ? 'Add both photos: the waybill/invoice and the item.' : 'Add both photos: the gate pass and the item.';
+      return;
+    }
+    savingMovement = true;
+    var btn = $('save'); btn.disabled = true; btn.textContent = 'Uploading photos…';
     Promise.all([API.uploadPhoto(photos.gate), API.uploadPhoto(photos.item)]).then(function (ids) {
-      v.gateImg = ids[0]; v.itemImg = ids[1]; v.createdAt = Date.now();
+      btn.textContent = 'Saving record…';
+      v.documentImg = ids[0]; v.itemImg = ids[1]; v.createdAt = Date.now();
       return API.add(v);
     }).then(function () {
-      ['item', 'projectName', 'takenBy', 'approvedBy', 'notes'].forEach(function (k) { $(k).value = ''; });
+      ['item', 'projectName', 'receivedFrom', 'takenBy', 'approvedBy', 'notes'].forEach(function (k) { $(k).value = ''; });
       photos.gate = photos.item = null;
-      ['pGate', 'pItem'].forEach(function (id) {
-        var b = $(id), i = b.querySelector('img'), hint = b.querySelector('.photo-hint');
-        if (i) i.remove();
-        if (hint) hint.textContent = 'Take or choose a photo';
-      });
+      resetPhoto('pGate', 'gate');
+      resetPhoto('pItem', 'item');
       show('dash');
+      showToast(incoming ? 'Item received successfully.' : 'Item logged out successfully.');
     }).catch(function (e) { err.textContent = (e && e.message) || 'Could not save the entry. Try again.'; })
-      .then(function () { btn.disabled = false; btn.textContent = 'Save movement'; });
+      .then(function () {
+        savingMovement = false;
+        btn.disabled = false;
+        btn.innerHTML = incoming ? 'Save item in <span aria-hidden="true">→</span>' : 'Save item out <span aria-hidden="true">→</span>';
+      });
   }
 
   function saveReturn(r) {
@@ -253,17 +367,23 @@
     var btn = $('rSave'); btn.disabled = true; btn.textContent = 'Saving';
     API.uploadPhoto(photos.ret).then(function (id) {
       return API.update(r.id, { returnedOn: date, receivedBy: by, returnedImg: id });
-    }).then(closeModal).catch(function (e) { err.textContent = (e && e.message) || 'Could not save the return.'; btn.disabled = false; btn.textContent = 'Save return'; });
+    }).then(function () {
+      closeModal();
+      showToast('Sample return saved to the movement.');
+    }).catch(function (e) { err.textContent = (e && e.message) || 'Could not save the return.'; btn.disabled = false; btn.textContent = 'Save return'; });
   }
 
   function show(v) {
     $('vDash').classList.toggle('hide', v !== 'dash');
-    $('vNew').classList.toggle('hide', v !== 'new');
+    var isNew = v === 'new' || v === 'new-in';
+    $('vNew').classList.toggle('hide', !isNew);
     $('vUsers').classList.toggle('hide', v !== 'users');
     $('tDash').classList.toggle('on', v === 'dash');
     $('tNew').classList.toggle('on', v === 'new');
+    $('tIn').classList.toggle('on', v === 'new-in');
     $('tUsers').classList.toggle('on', v === 'users');
-    if (v === 'new') {
+    if (isNew) {
+      setDirection(v === 'new-in' ? 'in' : 'out');
       $('recordedBy').value = $('recordedBy').value || (user && user.name) || '';
       $('dateOut').value = $('dateOut').value || today();
       $('expRet').value = $('expRet').value || addDays(today(), LATE_DAYS);
@@ -271,7 +391,34 @@
     }
     if (v === 'users') loadUsers();
   }
-  function toggleExp() { $('lExp').classList.toggle('hide', $('kind').value !== 'sample'); }
+  function setDirection(direction) {
+    var changed = $('direction').value !== direction;
+    var incoming = direction === 'in';
+    $('direction').value = direction;
+    if (changed) resetPhoto('pGate', 'gate');
+    $('kindField').classList.toggle('hide', incoming);
+    $('outPeople').classList.toggle('hide', incoming);
+    $('inPeople').classList.toggle('hide', !incoming);
+    $('movementHeading').textContent = incoming ? 'Log an item in' : 'Log an item out';
+    $('movementDescription').textContent = incoming
+      ? 'Record the delivery, its waybill or invoice, and the item received.'
+      : 'Record the gate pass, item, and people responsible.';
+    $('movementPrompt').textContent = incoming ? 'Tell us what is arriving at the gate' : 'Tell us what is leaving the gate';
+    $('movementDateLabel').textContent = incoming ? 'Date received' : 'Date taken out';
+    $('documentPhotoLabel').textContent = incoming ? 'Waybill / invoice photo' : 'Gate pass photo';
+    $('pGate').querySelector('input').setAttribute('aria-label', incoming ? 'Choose waybill or invoice photo' : 'Choose gate pass photo');
+    $('photoRequirement').textContent = incoming
+      ? 'Waybill/invoice and item photos are required to save this record'
+      : 'Both photos are required to save this record';
+    $('movementTip').textContent = incoming
+      ? 'Make sure the waybill or invoice and the delivered items are clearly visible.'
+      : 'Make sure the item, approval, and gate pass details are clear before saving.';
+    $('save').innerHTML = incoming ? 'Save item in <span aria-hidden="true">→</span>' : 'Save item out <span aria-hidden="true">→</span>';
+    toggleExp();
+  }
+  function toggleExp() {
+    $('lExp').classList.toggle('hide', $('direction').value === 'in' || $('kind').value !== 'sample');
+  }
 
   function startApp() {
     $('vLogin').classList.add('hide'); $('app').classList.remove('hide');
@@ -279,6 +426,7 @@
     $('userAvatar').textContent = (user.name || user.employeeId || 'D').charAt(0).toUpperCase();
     $('whoRole').textContent = (user.role || 'company') + ' account';
     $('tNew').classList.toggle('hide', !can('log'));
+    $('tIn').classList.toggle('hide', !can('log'));
     $('tUsers').classList.toggle('hide', !can('users'));
     show('dash');
     if (unsub) unsub();
@@ -290,7 +438,6 @@
     $('app').classList.add('hide'); $('vLogin').classList.remove('hide');
     $('loginForm').classList.toggle('hide', !!setupRequired);
     $('bootstrapBox').classList.toggle('hide', !setupRequired);
-    $('loginHelp').classList.toggle('hide', !!setupRequired);
     $('loginNote').textContent = setupRequired
       ? 'No employee accounts exist yet. Set up the first administrator account.'
       : 'Sign in with your employee ID and password.';
@@ -410,6 +557,7 @@
       $('newUserName').value = '';
       $('newUserPassword').value = '';
       loadUsers();
+        showToast('Employee account created.');
     }).catch(function (e) {
       $('usersErr').textContent = (e && e.message) || 'Could not create the account.';
     }).then(function () {
@@ -427,10 +575,26 @@
   };
   $('tDash').onclick = function () { show('dash'); };
   $('tNew').onclick = function () { show('new'); };
+  $('tIn').onclick = function () { show('new-in'); };
   $('tUsers').onclick = function () { show('users'); };
   $('kind').onchange = toggleExp;
   $('save').onclick = saveNew;
   $('q').addEventListener('input', render);
+  ['directionFilter', 'projectFilter', 'dateFrom', 'dateTo'].forEach(function (id) {
+    $(id).addEventListener('change', render);
+  });
+  $('clearFilters').onclick = function () {
+    $('q').value = '';
+    $('directionFilter').value = 'all';
+    $('projectFilter').value = '';
+    $('dateFrom').value = '';
+    $('dateTo').value = '';
+    filter = 'all';
+    document.querySelectorAll('.chip').forEach(function (button) {
+      button.classList.toggle('on', button.getAttribute('data-f') === 'all');
+    });
+    render();
+  };
   document.querySelectorAll('.chip').forEach(function (b) {
     b.onclick = function () {
       filter = b.getAttribute('data-f');
@@ -446,7 +610,13 @@
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && $('modal').classList.contains('show')) closeModal(); });
   bindPhoto($('pGate'), 'gate', 1400);
   bindPhoto($('pItem'), 'item', 1000);
-  toggleExp();
+  document.querySelectorAll('.theme-toggle').forEach(function (button) {
+    button.addEventListener('click', function () {
+      setTheme(document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark', true);
+    });
+  });
+  initializeTheme();
+  setDirection('out');
 
   API.init().then(function (auth) {
     if (auth.setupRequired) showLogin('', true);

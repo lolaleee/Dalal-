@@ -1,6 +1,6 @@
 # Dalal Steel In & Out
 
-A gate movement register for company items leaving the site and samples returning. Security logs movements and returns, managers view records, and administrators can edit and delete.
+A gate movement register for company items entering and leaving the site, including samples returning. Security logs inbound and outbound movements, managers view records, and administrators can edit and delete.
 
 ## How sign-in works
 
@@ -12,13 +12,36 @@ The first administrator is created through a one-time bootstrap setup key. Set t
 
 ## Cloudflare resources
 
-- **Worker:** serves the website and its `/api/*` backend.
+- **Worker:** handles the `/api/*` backend and accesses D1/R2.
 - **D1:** movement records, employee accounts, password hashes, and session records.
-- **R2:** private item, gate-pass, and return photos. Photos are served through authenticated Worker endpoints; do not make the bucket public.
+- **R2:** private item, gate-pass, waybill/invoice, and return photos. Photos are served through authenticated Worker endpoints; do not make the bucket public.
 
 **D1 and R2 are not linked directly.** The Worker is bound to both: `DB` points to the D1 database and `PHOTOS` points to the `dalal` R2 bucket. When a photo is uploaded, the Worker stores its bytes in R2 and saves only its object key in D1. When a record is viewed, the Worker reads the key from D1 and fetches the photo from R2.
 
-Each new movement records who took the item out, who signed and authorized the gate pass, and the security officer who entered it. A project name can be added when the movement is for a project; it is optional and searchable in the dashboard. The security officer's name is editable; the authenticated account is also retained separately for the audit trail. Each return is saved on the **same movement record** as the original item-out entry. Its return date, receiver, and R2 photo key stay with the original gate-pass and item-photo keys. The record detail presents the exit and return as one timeline, with a download link for each attached image.
+### Hosting the frontend on Vercel
+
+Vercel can host the static frontend while the Cloudflare Worker, D1 database, and R2 photo bucket remain the backend. The checked-in `vercel.json` forwards `/api/*` requests through Vercel to the Worker so browser sign-in cookies stay on the frontend's origin. The Vercel deployment excludes Worker source and migration files.
+
+Deploy the project root with `npx vercel --prod`. If prompted, use the project root (`.`) and no build command; this is a static HTML/CSS/JavaScript app. After Vercel assigns the production URL, allow that exact origin in `cloudflare/wrangler.jsonc`:
+
+```jsonc
+"vars": {
+  "APP_ORIGIN": "https://your-project.vercel.app"
+}
+```
+
+Then run `npm run deploy` from the project root to update the Worker. Set `APP_ORIGIN` to the canonical production URL only, not a wildcard or preview URL. If the Vercel production domain changes, update the value and redeploy the Worker.
+
+For items going out, the record includes who took the item, who signed and authorized the gate pass, and the security officer who entered it. For items coming in, security records the received date, an optional supplier or delivery driver, and required photos of the waybill/invoice and item; no gate pass or sample-return fields are used. A project name can be added to either direction; it is optional and searchable in the dashboard. The security officer's name is editable; the authenticated account is also retained separately for the audit trail. Each sample return is saved on the **same outbound movement record**. Its return date, receiver, and R2 photo key stay with the original gate-pass and item-photo keys.
+
+The dashboard supports searching and filtering by direction, project, date range, and movement status. Users can switch between light and dark themes; their selection is saved in that browser.
+
+Migration `0005_inbound_movements.sql` adds the direction and optional sender fields; existing records remain outbound. For this update, apply the remote migration before deploying the Worker:
+
+```sh
+npm run db:remote
+npm run deploy
+```
 
 ## One-time setup
 
@@ -92,7 +115,7 @@ Sign in as the initial admin, open **Manage accounts**, and create an individual
 
 Test the production hostname with one account for each role:
 
-- Security can create a sample with both required photos and record its return, but cannot edit or delete the movement.
+- Security can log items in with waybill/invoice and item photos, log items out with gate-pass and item photos, and record sample returns. Security cannot edit or delete movements.
 - Manager can view, search, and filter records, but cannot make changes.
 - Admin can edit and delete records.
 - An incorrect password is rejected and repeated failures lock the account temporarily.
@@ -107,7 +130,7 @@ Run `npm run dev` for local Worker/frontend changes. Apply migrations locally wi
 
 ## Roles
 
-- **Security:** create entries and record sample returns.
+- **Security:** log items in and out, and record sample returns.
 - **Manager:** view and search entries.
 - **Admin:** all security actions, plus edit and delete.
 

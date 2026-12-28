@@ -1,0 +1,14 @@
+.git/
+.vercel/
+.wrangler/
+node_modules/
+cloudflare/
+README.md
+package.json
+package-lock.json
+.gitignore
+.assetsignore
+.vercelignore
+.dev.vars*
+.env*
+*.log
