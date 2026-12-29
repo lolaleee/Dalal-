@@ -12,6 +12,39 @@
 <section id="vLogin" class="login hide">
   <div class="login-brand">
     <img class="login-hero-art" src="img/gate-operations-light.png" alt="A glowing orange light bulb against a dark background">
+    <div class="login-gate-scene" aria-hidden="true">
+      <div class="login-gate-labels"><span>INBOUND</span><span>OUTBOUND</span></div>
+      <svg viewBox="0 0 640 150" preserveAspectRatio="xMidYMin meet" role="presentation">
+        <path class="gate-road" d="M0 24h640v102H0z"></path>
+        <path class="gate-lane-mark" d="M0 75h640"></path>
+        <g class="gate-booth">
+          <rect x="304" y="46" width="32" height="58" rx="4"></rect>
+          <rect x="310" y="54" width="20" height="14" rx="2"></rect>
+          <path d="M314 60h12M314 64h12"></path>
+          <circle cx="320" cy="92" r="3"></circle>
+        </g>
+        <g class="gate-arm gate-arm-in">
+          <rect x="229" y="47" width="86" height="7" rx="3.5"></rect>
+          <path d="M247 47v7m17-7v7m17-7v7m17-7v7"></path>
+        </g>
+        <g class="gate-arm gate-arm-out">
+          <rect x="325" y="96" width="86" height="7" rx="3.5"></rect>
+          <path d="M343 96v7m17-7v7m17-7v7m17-7v7"></path>
+        </g>
+        <g class="gate-truck gate-truck-in">
+          <path class="gate-truck-cargo" d="M5 31h47v23H5z"></path>
+          <path class="gate-truck-cab" d="M52 39h13l11 10v5H52z"></path>
+          <path class="gate-truck-window" d="M55 42h8l7 7H55z"></path>
+          <circle class="gate-wheel" cx="18" cy="56" r="6"></circle><circle class="gate-wheel" cx="62" cy="56" r="6"></circle>
+        </g>
+        <g class="gate-truck gate-truck-out">
+          <path class="gate-truck-cargo" d="M27 81h47v23H27z"></path>
+          <path class="gate-truck-cab" d="M4 89h23v15H4z"></path>
+          <path class="gate-truck-window" d="M8 91h8l8-7v7z"></path>
+          <circle class="gate-wheel" cx="18" cy="106" r="6"></circle><circle class="gate-wheel" cx="62" cy="106" r="6"></circle>
+        </g>
+      </svg>
+    </div>
     <div class="login-story">
       <span class="eyebrow">GATE OPERATIONS</span>
       <h1>Every movement in or out.<br><em>Every detail on record.</em></h1>
