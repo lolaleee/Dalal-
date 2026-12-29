@@ -77,6 +77,10 @@ label { display: grid; gap: 7px; color: #465355; font-size: 13px; font-weight: 6
 .gate-truck-out { fill: #a9c5c6; transform: translateX(480px) scale(1.8, 1); animation: gate-drive-out 8s linear 4s infinite; }
 .gate-truck-out .gate-truck-cab { fill: #a9c5c6; }
 .gate-truck-out .gate-trailer-frame { fill: #536368; }
+.gate-bus-in { transform: translateX(410px) scale(1.8, 1); animation: gate-drive-in 8s linear 4.8s infinite; }
+.gate-bus-body { fill: #dce8e7; stroke: #172124; stroke-width: 1.5; }
+.gate-bus-window, .gate-bus-front-window { fill: #29444b; stroke: #172124; stroke-width: 1; }
+.gate-bus-stripe { fill: none; stroke: #397c82; stroke-width: 3; }
 .gate-arm-in { transform: rotate(0); transform-origin: 315px 50.5px; animation: gate-open-in 8s ease-in-out infinite; }
 .gate-arm-out { transform: rotate(0); transform-origin: 325px 99.5px; animation: gate-open-out 8s ease-in-out 4s infinite; }
 .login-story { position: relative; z-index: 2; max-width: 500px; margin: 0; padding: 28px 0; }
@@ -473,17 +477,17 @@ dt { color: var(--mute); } dd { margin: 0; color: var(--ink-soft); }
   to { transform: translateX(-100px) scale(1.8, 1); }
 }
 @keyframes gate-open-in {
-  0%, 18%, 70%, 100% { transform: rotate(0); }
-  25%, 63% { transform: rotate(55deg); }
+  0%, 16%, 25%, 63%, 72%, 100% { transform: rotate(55deg); }
+  20%, 21%, 67%, 68% { transform: rotate(0); }
 }
 @keyframes gate-open-out {
   0%, 18%, 70%, 100% { transform: rotate(0); }
   25%, 63% { transform: rotate(-55deg); }
 }
 @keyframes security-wave-in {
-  0%, 22%, 64%, 100% { transform: rotate(0); }
-  26%, 34%, 42%, 50%, 58% { transform: rotate(38deg); }
-  30%, 38%, 46%, 54%, 62% { transform: rotate(-12deg); }
+  0%, 16%, 22%, 64%, 74%, 100% { transform: rotate(0); }
+  4%, 26%, 34%, 42%, 50%, 58%, 78%, 86%, 94% { transform: rotate(38deg); }
+  8%, 12%, 30%, 38%, 46%, 54%, 62%, 82%, 90%, 98% { transform: rotate(-12deg); }
 }
 @keyframes security-wave-out {
   0%, 22%, 64%, 100% { transform: rotate(0); }
@@ -510,6 +514,7 @@ dt { color: var(--mute); } dd { margin: 0; color: var(--ink-soft); }
   .login:not(.hide) .login-theme-toggle,
   .login:not(.hide) .login-copyright,
   .login-gate-scene .gate-truck,
+  .login-gate-scene .gate-bus,
   .login-gate-scene .gate-arm,
   .login-gate-scene .security-wave {
     animation: none;
