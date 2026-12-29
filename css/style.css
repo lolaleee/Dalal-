@@ -64,12 +64,19 @@ label { display: grid; gap: 7px; color: #465355; font-size: 13px; font-weight: 6
 .gate-booth circle { fill: #63c18a; }
 .gate-arm rect { fill: #f1eee5; stroke: #172124; stroke-width: 1; }
 .gate-arm path { fill: none; stroke: #cb5142; stroke-width: 5; }
-.gate-truck-cargo, .gate-truck-cab { fill: #e9ad2d; stroke: #172124; stroke-width: 1.5; }
+.gate-trailer-frame { fill: #3b4a4e; stroke: #172124; stroke-width: 1.5; }
+.gate-trailer-axle { fill: none; stroke: #a9b5b4; stroke-width: 2; }
+.gate-truck-cab { fill: #e9ad2d; stroke: #172124; stroke-width: 1.5; }
 .gate-truck-window { fill: #243236; }
+.gate-steel-coil { fill: #75858a; stroke: #d7ddda; stroke-width: 2; }
+.gate-coil-hole { fill: #243236; stroke: #e9ad2d; stroke-width: 1.2; }
+.gate-steel-rods { fill: none; stroke: #cbd4d2; stroke-linecap: round; stroke-width: 2.5; }
+.gate-rod-strap { fill: none; stroke: #e9ad2d; stroke-width: 1.5; }
 .gate-wheel { fill: #172124; stroke: #b7c0bd; stroke-width: 1.5; }
 .gate-truck-in { transform: translateX(60px) scale(1.8, 1); animation: gate-drive-in 8s linear infinite; }
 .gate-truck-out { fill: #a9c5c6; transform: translateX(480px) scale(1.8, 1); animation: gate-drive-out 8s linear 4s infinite; }
-.gate-truck-out .gate-truck-cargo, .gate-truck-out .gate-truck-cab { fill: #a9c5c6; }
+.gate-truck-out .gate-truck-cab { fill: #a9c5c6; }
+.gate-truck-out .gate-trailer-frame { fill: #536368; }
 .gate-arm-in { transform: rotate(0); transform-origin: 315px 50.5px; animation: gate-open-in 8s ease-in-out infinite; }
 .gate-arm-out { transform: rotate(0); transform-origin: 325px 99.5px; animation: gate-open-out 8s ease-in-out 4s infinite; }
 .login-story { position: relative; z-index: 2; max-width: 500px; margin: 0; padding: 28px 0; }
